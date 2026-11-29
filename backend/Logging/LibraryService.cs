@@ -12,10 +12,8 @@ using Palette.Api.Models;
 
 namespace Palette.Api.Logging;
 
-public sealed record LibraryPage(IReadOnlyList<MediaSearchResult> Items, int Page, bool HasMore);
+public sealed record LibraryPage(IReadOnlyList<MediaLookupResult> Items, int Page, bool HasMore);
 public sealed record LibraryCounts(int Movie, int Tv, int Book, int Game);
-public sealed record LibraryMembership(bool Saved);
-
 public sealed record LibrarySavedStatus(bool Saved);
 public sealed record LibraryPreviews(
     IReadOnlyList<MediaSearchResult> Movie,
@@ -23,16 +21,12 @@ public sealed record LibraryPreviews(
     IReadOnlyList<MediaSearchResult> Book,
     IReadOnlyList<MediaSearchResult> Game);
 
-public sealed class LibraryService(
-    PaletteDbContext db,
-    LookupService lookup)
+public sealed class LibraryService(PaletteDbContext db, LookupService lookup)
 {
     private const int PageSize = 50;
     private const int PreviewSize = 12;
 
-    public async Task<LibraryCounts> GetCounts(
-        Guid userId,
-        CancellationToken cancellationToken)
+    public async Task<LibraryCounts> GetCounts(Guid userId, CancellationToken cancellationToken)
     {
         var counts = await db.UserMediaLogs
             .Where(log => log.UserId == userId)
@@ -56,27 +50,14 @@ public sealed class LibraryService(
             counts.GetValueOrDefault(MediaType.TVShow), counts.GetValueOrDefault(MediaType.Book), counts.GetValueOrDefault(MediaType.Game));
     }
 
-    public async Task<LibraryPage> GetPage(
-        Guid userId,
-        string type,
-        int page,
-        CancellationToken cancellationToken)
+    public async Task<LibraryPage> GetPage(Guid userId, string type, int page, CancellationToken cancellationToken)
     {
         if (page is < 1 or > 10000)
             throw new InvalidRequestException(
                 "Page must be between 1 and 10000.");
 
-        var items = await GetItems(
-            userId,
-            type,
-            (page - 1) * PageSize,
-            PageSize + 1,
-            cancellationToken);
-
-        return new LibraryPage(
-            items.Take(PageSize).ToList(),
-            page,
-            items.Count > PageSize);
+        var items = await GetLogItems(userId, type, (page - 1) * PageSize, PageSize + 1, cancellationToken);
+        return new LibraryPage(items.Take(PageSize).ToList(), page, items.Count > PageSize);
     }
 
     public async Task<LibraryPreviews> GetPreviews(
@@ -90,21 +71,55 @@ public sealed class LibraryService(
             await GetItems(userId, MediaConstants.MEDIA_TYPE_GAME, 0, PreviewSize, cancellationToken));
     }
 
-    private Task<List<MediaSearchResult>> GetItems(
-        Guid userId,
-        string type,
-        int offset,
-        int limit,
-        CancellationToken cancellationToken)
+    private async Task<List<MediaLookupResult>> GetLogItems(
+        Guid userId, string type, int offset, int limit, CancellationToken cancellationToken)
     {
-        var latestLogs = db.UserMediaLogs
-            .Where(log => log.UserId == userId)
-            .GroupBy(log => log.MediaId)
-            .Select(group => new { MediaId = group.Key, Date = group.Max(log => log.LoggedAt) });
+        var items = await (
+            from media in MediaForType(type)
+            join log in LatestLogs(userId) on media.MediaId equals log.MediaId
+            orderby log.Date descending, media.MediaId
+            select new LibraryLogData(
+                media.MediaId, media.ExternalId, media.Title, media.ReleaseDate, media.Description,
+                media.PosterUrl, log.Date))
+            .Skip(offset)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+
+        var mediaIds = items.Select(item => item.MediaId).ToArray();
+
+        var reviews = await db.Reviews.Where(review => review.UserId == userId && mediaIds.Contains(review.MediaId))
+            .OrderByDescending(review => review.CreatedAt)
+            .ThenByDescending(review => review.ReviewId)
+            .Select(review => new LibraryReview(review.MediaId, review.Rating, review.Body, review.CreatedAt))
+            .ToListAsync(cancellationToken);
+        var latestReviews = reviews.GroupBy(review => review.MediaId)
+            .ToDictionary(group => group.Key, group => group.First());
+
+        return items.Select(item =>
+        {
+            latestReviews.TryGetValue(item.MediaId, out var review);
+            return new MediaLookupResult(
+                item.ExternalId,
+                item.Title,
+                item.ReleaseDate,
+                item.Description,
+                item.PosterUrl,
+                type,
+                item.LoggedDate,
+                review?.Body,
+                review?.Rating)
+            {
+                Saved = true
+            };
+        }).ToList();
+    }
+
+    private Task<List<MediaSearchResult>> GetItems(
+        Guid userId, string type, int offset, int limit, CancellationToken cancellationToken)
+    {
         return (
             from media in MediaForType(type)
-            join log in latestLogs
-                on media.MediaId equals log.MediaId
+            join log in LatestLogs(userId) on media.MediaId equals log.MediaId
             orderby log.Date descending, media.MediaId
             select new MediaSearchResult(
                 media.ExternalId,
@@ -116,6 +131,12 @@ public sealed class LibraryService(
             .Take(limit)
             .ToListAsync(cancellationToken);
     }
+
+    private IQueryable<LatestLog> LatestLogs(Guid userId) =>
+        db.UserMediaLogs
+            .Where(log => log.UserId == userId)
+            .GroupBy(log => log.MediaId)
+            .Select(group => new LatestLog { MediaId = group.Key, Date = group.Max(log => log.LoggedAt) });
 
     public async Task<LibrarySavedStatus> GetSavedStatus(
         Guid userId, string type, string externalId, CancellationToken cancellationToken)
@@ -137,38 +158,29 @@ public sealed class LibraryService(
                 cancellationToken);
     }
 
-    public async Task<LibrarySavedStatus> SetSavedStatus(
+public async Task<LibrarySavedStatus> SetSavedStatus(
         Guid userId, string type, string externalId, bool saved, CancellationToken cancellationToken)
     {
         externalId = NormalizeId(type, externalId);
-
-        var matchingMedia = MediaForType(type)
-            .Where(media => media.ExternalId == externalId);
-
+        var matchingMedia = MediaForType(type).Where(media => media.ExternalId == externalId);
         MediaLookupResult? details = null;
         string[]? movieGenres = null;
 
         if (saved)
         {
-            var existing = await matchingMedia
-                .SingleOrDefaultAsync(cancellationToken);
-
+            var existing = await matchingMedia.SingleOrDefaultAsync(cancellationToken);
             if (string.IsNullOrWhiteSpace(existing?.PosterUrl))
             {
                 try
                 {
-                    details = await lookup.LookupAsync(
-                        type,
-                        externalId,
-                        cancellationToken);
+                    details = await lookup.LookupAsync(type, externalId, cancellationToken);
                 }
                 catch (ApiException) when (existing is not null)
                 {
-                    // An unavailable cover should not prevent
-                    // saving media already in the catalog.
+                    // An unavailable cover should not prevent saving media already in the catalog.
                 }
             }
-
+            
             // Use genres supplied by the existing provider lookup.
             if (details is MovieLookupResult movieDetails)
             {
@@ -176,75 +188,32 @@ public sealed class LibraryService(
             }
         }
 
-        await using var transaction =
-            await db.Database.BeginTransactionAsync(
-                cancellationToken);
-
-        // Serialize writes for the same provider ID.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        // Serialize writes for this provider ID, including concurrent first saves by different users.
         var lockKey = $"library:{type}:{externalId}";
-
         await db.Database.ExecuteSqlInterpolatedAsync(
-            $"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))",
-            cancellationToken);
+            $"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))", cancellationToken);
 
-        var logs = LogsForItem(type, externalId)
-            .Where(log => log.UserId == userId);
-
+        var logs = LogsForItem(type, externalId).Where(log => log.UserId == userId);
         if (!saved)
         {
             await logs.ExecuteDeleteAsync(cancellationToken);
         }
         else
         {
-            var mediaId = await matchingMedia
-                .Select(media => (Guid?)media.MediaId)
+            var mediaId = await matchingMedia.Select(media => (Guid?)media.MediaId)
                 .SingleOrDefaultAsync(cancellationToken);
-
-            bool isNewMedia = mediaId is null;
-
             if (mediaId is null)
             {
-                var media = CreateMedia(
-                    details ?? throw new InvalidOperationException(
-                        "Media details are missing."),
-                    externalId,
-                    movieGenres);
-
+                var media = CreateMedia(details ?? throw new InvalidOperationException("Media details are missing."), externalId, movieGenres);
                 db.Media.Add(media);
                 mediaId = media.MediaId;
             }
-            else if (
-                details?.PosterUrl is { } posterUrl
-                && !string.IsNullOrWhiteSpace(posterUrl))
+            else if (details?.PosterUrl is { } posterUrl && !string.IsNullOrWhiteSpace(posterUrl))
             {
                 await db.Media
-                    .Where(media =>
-                        media.MediaId == mediaId
-                        && string.IsNullOrWhiteSpace(media.PosterUrl))
-                    .ExecuteUpdateAsync(
-                        update => update.SetProperty(
-                            media => media.PosterUrl,
-                            posterUrl),
-                        cancellationToken);
-            }
-
-            // Populate missing genres for existing movies.
-            // For new movies, genres are already assigned
-            // through CreateMedia().
-            if (!isNewMedia
-                && mediaId is not null
-                && movieGenres is { Length: > 0 })
-            {
-                await db.Movies
-                    .Where(m =>
-                        m.MediaId == mediaId.Value
-                        && (m.Genres == null
-                            || m.Genres.Length == 0))
-                    .ExecuteUpdateAsync(
-                        update => update.SetProperty(
-                            m => m.Genres,
-                            movieGenres),
-                        cancellationToken);
+                    .Where(media => media.MediaId == mediaId && string.IsNullOrWhiteSpace(media.PosterUrl))
+                    .ExecuteUpdateAsync(update => update.SetProperty(media => media.PosterUrl, posterUrl), cancellationToken);
             }
 
             if (!await logs.AnyAsync(cancellationToken))
@@ -256,13 +225,6 @@ public sealed class LibraryService(
                     MediaId = mediaId.Value,
                     LoggedAt = DateTime.UtcNow,
                 });
-
-                await db.SaveChangesAsync(cancellationToken);
-            }
-            else
-            {
-                // Persist a newly created media record even if
-                // the user already has a matching library log.
                 await db.SaveChangesAsync(cancellationToken);
             }
         }
@@ -410,5 +372,23 @@ public sealed class LibraryService(
         public required string Title { get; init; }
         public DateOnly? ReleaseDate { get; init; }
         public string? PosterUrl { get; init; }
+        public string? Description { get; init; }
     }
+
+    private sealed class LatestLog
+    {
+        public Guid MediaId { get; init; }
+        public DateTime Date { get; init; }
+    }
+
+    private sealed record LibraryLogData(
+        Guid MediaId,
+        string ExternalId,
+        string Title,
+        DateOnly? ReleaseDate,
+        string? Description,
+        string? PosterUrl,
+        DateTime LoggedDate);
+
+    private sealed record LibraryReview(Guid MediaId, int Rating, string? Body, DateTime CreatedAt);
 }
