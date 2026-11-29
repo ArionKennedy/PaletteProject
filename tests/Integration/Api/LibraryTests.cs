@@ -113,6 +113,7 @@ public sealed class LibraryTests : IAsyncLifetime
         using var unsaved = await ReadDetails(first, type, inputId);
         Assert.False(unsaved.RootElement.GetProperty("saved").GetBoolean());
 
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var adds = await Task.WhenAll(first.Client.PutAsync(path, null), first.Client.PutAsync(path, null),
             second.Client.PutAsync(path, null));
         foreach (var response in adds)
@@ -140,6 +141,7 @@ public sealed class LibraryTests : IAsyncLifetime
         var item = Assert.Single(result!.Items);
         Assert.Equal(type, item.MediaType);
         Assert.Equal(externalId, item.ExternalId);
+        Assert.Equal(today, DateOnly.FromDateTime(item.SavedAt!.Value));
         Assert.True((await first.Client.GetFromJsonAsync<LibraryMembership>($"/api/me/library/{type}/{externalId}"))!.Saved);
 
         using var details = await ReadDetails(first, type, externalId);
@@ -157,7 +159,8 @@ public sealed class LibraryTests : IAsyncLifetime
         };
         var preview = Assert.Single(category);
         Assert.Single(previews.Movie.Concat(previews.Tv).Concat(previews.Book).Concat(previews.Game));
-        Assert.Equal(item, preview);
+        Assert.Equal((item.ExternalId, item.Title, item.ReleaseDate, item.PosterUrl),
+            (preview.ExternalId, preview.Title, preview.ReleaseDate, preview.PosterUrl));
         Assert.Equal(CoverUrl, preview.PosterUrl);
 
         var counts = await first.Client.GetFromJsonAsync<LibraryCounts>("/api/me/library");
@@ -294,7 +297,8 @@ public sealed class LibraryTests : IAsyncLifetime
 
         Assert.Equal(13, list!.Items.Count);
         Assert.Equal(12, previews!.Book.Count);
-        Assert.Equal(list.Items.Take(12).ToArray(), previews.Book.ToArray());
+        Assert.Equal(list.Items.Take(12).Select(item => (item.ExternalId, item.Title, item.PosterUrl)).ToArray(),
+            previews.Book.Select(item => (item.ExternalId, item.Title, item.PosterUrl)).ToArray());
         Assert.Equal("Preview book 0", previews.Book[0].Title);
         Assert.Empty(previews.Movie);
         Assert.Empty(previews.Tv);

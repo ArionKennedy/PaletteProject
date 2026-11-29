@@ -11,7 +11,7 @@ using Palette.Api.Models;
 
 namespace Palette.Api.Logging;
 
-public sealed record LibraryPage(IReadOnlyList<MediaSearchResult> Items, int Page, bool HasMore);
+public sealed record LibraryPage(IReadOnlyList<MediaLookupResult> Items, int Page, bool HasMore);
 public sealed record LibraryCounts(int Movie, int Tv, int Book, int Game);
 public sealed record LibraryMembership(bool Saved);
 public sealed record LibraryPreviews(
@@ -45,7 +45,7 @@ public sealed class LibraryService(PaletteDbContext db, LookupService lookup)
         if (page is < 1 or > 10000)
             throw new InvalidRequestException("Page must be between 1 and 10000.");
 
-        var items = await GetItems(userId, type, (page - 1) * PageSize, PageSize + 1, cancellationToken);
+        var items = await GetLogItems(userId, type, (page - 1) * PageSize, PageSize + 1, cancellationToken);
         return new LibraryPage(items.Take(PageSize).ToList(), page, items.Count > PageSize);
     }
 
@@ -58,21 +58,67 @@ public sealed class LibraryService(PaletteDbContext db, LookupService lookup)
             await GetItems(userId, MediaConstants.MEDIA_TYPE_GAME, 0, PreviewSize, cancellationToken));
     }
 
+    private async Task<List<MediaLookupResult>> GetLogItems(
+        Guid userId, string type, int offset, int limit, CancellationToken cancellationToken)
+    {
+        var items = await (
+            from media in MediaForType(type)
+            join log in LatestLogs(userId) on media.MediaId equals log.MediaId
+            orderby log.Date descending, media.MediaId
+            select new LibraryLogData(
+                media.MediaId, media.ExternalId, media.Title, media.ReleaseDate, media.Description,
+                media.PosterUrl, log.Date))
+            .Skip(offset)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+
+        var mediaIds = items.Select(item => item.MediaId).ToArray();
+
+        var reviews = await db.Reviews.Where(review => review.UserId == userId && mediaIds.Contains(review.MediaId))
+            .OrderByDescending(review => review.CreatedAt)
+            .ThenByDescending(review => review.ReviewId)
+            .Select(review => new LibraryReview(review.MediaId, review.Rating, review.Body, review.CreatedAt))
+            .ToListAsync(cancellationToken);
+        var latestReviews = reviews.GroupBy(review => review.MediaId)
+            .ToDictionary(group => group.Key, group => group.First());
+
+        return items.Select(item =>
+        {
+            latestReviews.TryGetValue(item.MediaId, out var review);
+            return new MediaLookupResult(
+                item.ExternalId,
+                item.Title,
+                item.ReleaseDate,
+                item.Description,
+                item.PosterUrl,
+                type,
+                item.LoggedDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+                review?.Body,
+                review?.Rating)
+            {
+                Saved = true
+            };
+        }).ToList();
+    }
+
     private Task<List<MediaSearchResult>> GetItems(
         Guid userId, string type, int offset, int limit, CancellationToken cancellationToken)
     {
-        var latestLogs = db.UserMediaLogs.Where(log => log.UserId == userId)
-            .GroupBy(log => log.MediaId)
-            .Select(group => new { MediaId = group.Key, Date = group.Max(log => log.LoggedDate) });
         return (
             from media in MediaForType(type)
-            join log in latestLogs on media.MediaId equals log.MediaId
+            join log in LatestLogs(userId) on media.MediaId equals log.MediaId
             orderby log.Date descending, media.MediaId
             select new MediaSearchResult(media.ExternalId, type, media.Title, media.ReleaseDate, media.PosterUrl))
             .Skip(offset)
             .Take(limit)
             .ToListAsync(cancellationToken);
     }
+
+    private IQueryable<LatestLog> LatestLogs(Guid userId) =>
+        db.UserMediaLogs
+            .Where(log => log.UserId == userId)
+            .GroupBy(log => log.MediaId)
+            .Select(group => new LatestLog { MediaId = group.Key, Date = group.Max(log => log.LoggedDate) });
 
     public async Task<LibraryMembership> GetMembership(
         Guid userId, string type, string externalId, CancellationToken cancellationToken)
@@ -270,5 +316,23 @@ public sealed class LibraryService(PaletteDbContext db, LookupService lookup)
         public required string Title { get; init; }
         public DateOnly? ReleaseDate { get; init; }
         public string? PosterUrl { get; init; }
+        public string? Description { get; init; }
     }
+
+    private sealed class LatestLog
+    {
+        public Guid MediaId { get; init; }
+        public DateOnly Date { get; init; }
+    }
+
+    private sealed record LibraryLogData(
+        Guid MediaId,
+        string ExternalId,
+        string Title,
+        DateOnly? ReleaseDate,
+        string? Description,
+        string? PosterUrl,
+        DateOnly LoggedDate);
+
+    private sealed record LibraryReview(Guid MediaId, int Rating, string? Body, DateTime CreatedAt);
 }

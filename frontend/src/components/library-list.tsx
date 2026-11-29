@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { Link, Stack, useFocusEffect } from 'expo-router';
 import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import Movie from '@/components/movie';
+import { mediaLogCard as MediaLogCard } from '@/components/media-log-card';
 import { Button } from '@/components/ui/button';
 import { WEB_TAB_BAR_OFFSET } from '@/constants/moviesConstants';
 import { useTheme } from '@/hooks/use-theme';
@@ -69,7 +69,7 @@ export function LibraryList({ type, title }: { type: LibraryMediaType; title: st
           <Link href={{ pathname: '/my-library/[type]/[id]', params: { type, id: item.externalId } }} asChild>
             <Pressable accessibilityLabel={`Open details for ${item.title}`}
               style={({ pressed }) => pressed && styles.pressed}>
-              <Movie movie={item} />
+              <MediaLogCard item={item} />
             </Pressable>
           </Link>
         )}

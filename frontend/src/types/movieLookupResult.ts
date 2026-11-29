@@ -1,10 +1,5 @@
-export type MovieLookupResult = {
-  externalId: string;
-  saved?: boolean;
-  mediaType: string;
-  title: string;
-  releaseDate: string | null;   
-  posterUrl: string | null;
-  description: string | null;
+import type { MediaLookupResult } from '@/types/mediaLookupResult';
+
+export type MovieLookupResult = MediaLookupResult & {
   runtime: number | null;
 };
