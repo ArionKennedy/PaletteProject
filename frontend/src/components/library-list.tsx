@@ -4,6 +4,7 @@ import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, Vie
 
 import Movie from '@/components/movie';
 import { Button } from '@/components/ui/button';
+import { LIBRARY_MESSAGES } from '@/constants/logging';
 import { WEB_TAB_BAR_OFFSET } from '@/constants/moviesConstants';
 import { useTheme } from '@/hooks/use-theme';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/lib/theme';
@@ -31,7 +32,7 @@ export function LibraryList({ type, title }: { type: LibraryMediaType; title: st
         });
       }
     } catch (problem) {
-      if (request === version.current) setError(problem instanceof Error ? problem.message : 'Could not load this list.');
+      if (request === version.current) setError(problem instanceof Error ? problem.message : LIBRARY_MESSAGES.listLoadFailed);
     } finally {
       if (request === version.current) setLoading(false);
     }
@@ -69,8 +70,8 @@ export function LibraryList({ type, title }: { type: LibraryMediaType; title: st
             </Pressable>
           </Link>
         )}
-        ListEmptyComponent={loading ? <ActivityIndicator accessibilityLabel="Loading list" color={theme.text} />
-          : !error ? <Text style={{ color: theme.textSecondary }}>Nothing saved in this list yet.</Text> : undefined}
+        ListEmptyComponent={loading ? <ActivityIndicator accessibilityLabel={LIBRARY_MESSAGES.loadingList} color={theme.text} />
+          : !error ? <Text style={{ color: theme.textSecondary }}>{LIBRARY_MESSAGES.emptyList}</Text> : undefined}
         ListFooterComponent={result?.hasMore ? (
           <Button variant="secondary" size="lg" disabled={loading} onPress={() => void load(result.page + 1)}>
             <Text style={{ color: theme.text }}>Load more</Text>

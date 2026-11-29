@@ -9,4 +9,4 @@ export const LIBRARY_CATEGORIES = [
 export type LibraryMediaType = (typeof LIBRARY_CATEGORIES)[number]['type'];
 export type LibraryPreviews = Record<LibraryMediaType, MediaSearchResult[]>;
 export type LibraryPage = { items: MediaSearchResult[]; page: number; hasMore: boolean };
-export type LibraryMembership = { saved: boolean };
+export type LibrarySavedStatus = { saved: boolean };

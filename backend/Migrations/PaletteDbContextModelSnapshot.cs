@@ -233,8 +233,8 @@ namespace Palette.Api.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<DateOnly>("LoggedDate")
-                        .HasColumnType("date");
+                    b.Property<DateTime>("LoggedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid>("MediaId")
                         .HasColumnType("uuid");

@@ -9,7 +9,7 @@ Palette uses unit tests and integration tests to verify application behaviour an
 The backend regression suite covers:
 
 - Search and lookup for movies, TV shows, and books.
-- My Library membership, category previews, and cover persistence.
+- My Library saved status, category previews, and cover persistence.
 - Input validation, boundary values, missing data, and failure handling.
 - External-provider request construction and response processing.
 - HTTP response contracts and application middleware.
