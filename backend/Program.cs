@@ -1,5 +1,6 @@
 using Backend.Features.Health;
 using Backend.Features.Lookup;
+using Backend.Features.Reviews;
 using Backend.Features.Search;
 using Backend.Features.Users;
 using Backend.Providers;
@@ -34,6 +35,7 @@ builder.Services.AddGoogleBooksProvider(builder.Configuration);
 builder.Services.AddIgdbProvider(builder.Configuration);
 builder.Services.AddSearchFeature();
 builder.Services.AddLookupFeature();
+builder.Services.AddReviewFeature();
 builder.Services.AddLoggingFeature();
 builder.Services.AddUserService();
 
@@ -108,6 +110,7 @@ app.MapLibrary();
 app.MapHealthEndpoints();
 app.MapSearchEndpoints();
 app.MapLookupEndpoints();
+app.MapReviewEndpoints();
 
 app.Run();
 

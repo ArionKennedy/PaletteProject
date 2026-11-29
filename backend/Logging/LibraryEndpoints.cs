@@ -1,12 +1,12 @@
 using Backend.Features.Users;
-using Microsoft.EntityFrameworkCore;
 using Palette.Api.Data;
+using static Backend.Features.Users.CurrentUserEndpointHelpers;
 
 namespace Palette.Api.Logging;
 
 public static class LibraryEndpoints
 {
-    public static void MapLibrary(this WebApplication app)
+    public static IEndpointRouteBuilder MapLibrary(this IEndpointRouteBuilder app)
     {
         var library = app.MapGroup("/api/me/library").RequireAuthorization();
 
@@ -31,22 +31,7 @@ public static class LibraryEndpoints
         library.MapDelete("/{type}/{externalId}", (string type, string externalId, PaletteDbContext db,
             UserService users, LibraryService service, CancellationToken ct) =>
             ForCurrentUser(db, users, async id => Results.Ok(await service.SetMembership(id, type, externalId, false, ct)), ct));
-    }
 
-    private static async Task<IResult> ForCurrentUser(PaletteDbContext db, UserService users,
-        Func<Guid, Task<IResult>> action, CancellationToken cancellationToken)
-    {
-        var clerkId = users.GetCurrentClerkId();
-        if (string.IsNullOrWhiteSpace(clerkId))
-            return Results.Unauthorized();
-
-        var userId = await db.Users.AsNoTracking()
-            .Where(user => user.ClerkId == clerkId)
-            .Select(user => (Guid?)user.UserId)
-            .SingleOrDefaultAsync(cancellationToken);
-
-        return userId is { } id
-            ? await action(id)
-            : Results.NotFound(new { message = "Your Palette profile is not set up yet." });
+        return app;
     }
 }
