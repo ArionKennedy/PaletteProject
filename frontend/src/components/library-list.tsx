@@ -53,6 +53,7 @@ export function LibraryList({ type, title }: { type: LibraryMediaType; title: st
       <FlatList
         data={data}
         keyExtractor={item => item.externalId}
+        showsVerticalScrollIndicator={false}
         style={styles.list}
         contentContainerStyle={styles.content}
         ListHeaderComponent={
