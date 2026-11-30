@@ -1,36 +1,30 @@
 using System.Globalization;
 using Backend.Constants;
 using Backend.Shared.Errors;
+using Backend.Shared.Models;
 using Microsoft.EntityFrameworkCore;
 using Palette.Api.Data;
 using Palette.Api.Models;
 
 namespace Backend.Features.Reviews;
 
-public sealed record ReviewState(int? Rating, string? Body, DateTime? CreatedAt);
-public sealed record RatingState(int? Rating);
-public sealed record ReviewRequest(int Rating, string? Body);
-public sealed record RatingRequest(int Rating);
-
 public sealed class ReviewService(PaletteDbContext db)
 {
-    public async Task<ReviewState> GetReview(
+    public async Task<MediaReview?> GetReview(
         Guid userId, string type, string externalId, CancellationToken cancellationToken)
     {
         var mediaId = await GetExistingMediaId(type, externalId, cancellationToken);
 
-        var review = await db.Reviews.AsNoTracking()
+        return await db.Reviews.AsNoTracking()
             .Where(review => review.UserId == userId && review.MediaId == mediaId)
             .OrderByDescending(review => review.CreatedAt)
             .ThenByDescending(review => review.ReviewId)
-            .Select(review => new ReviewState(review.Rating, review.Body, review.CreatedAt))
+            .Select(review => new MediaReview(review.Body, review.Rating))
             .FirstOrDefaultAsync(cancellationToken);
-
-        return review ?? new ReviewState(null, null, null);
     }
 
-    public async Task<ReviewState> SaveReview(
-        Guid userId, string type, string externalId, ReviewRequest request, CancellationToken cancellationToken)
+    public async Task<MediaReview> SaveReview(
+        Guid userId, string type, string externalId, MediaReview request, CancellationToken cancellationToken)
     {
         var rating = ValidateRating(request.Rating);
         var body = string.IsNullOrWhiteSpace(request.Body) ? null : request.Body.Trim();
@@ -57,53 +51,10 @@ public sealed class ReviewService(PaletteDbContext db)
         }
 
         await db.SaveChangesAsync(cancellationToken);
-        return new ReviewState(review.Rating, review.Body, review.CreatedAt);
+        return new MediaReview(review.Body, review.Rating);
     }
 
-    public async Task<RatingState> GetRating(
-        Guid userId, string type, string externalId, CancellationToken cancellationToken)
-    {
-        var mediaId = await GetExistingMediaId(type, externalId, cancellationToken);
-        var rating = await db.Reviews.AsNoTracking()
-            .Where(review => review.UserId == userId && review.MediaId == mediaId)
-            .OrderByDescending(review => review.CreatedAt)
-            .ThenByDescending(review => review.ReviewId)
-            .Select(review => (int?)review.Rating)
-            .FirstOrDefaultAsync(cancellationToken);
-
-        return new RatingState(rating);
-    }
-
-    public async Task<RatingState> SaveRating(
-        Guid userId, string type, string externalId, RatingRequest request, CancellationToken cancellationToken)
-    {
-        var rating = ValidateRating(request.Rating);
-        var mediaId = await GetExistingMediaId(type, externalId, cancellationToken);
-        var review = await FindReview(userId, mediaId, cancellationToken);
-
-        if (review is null)
-        {
-            review = new Review
-            {
-                ReviewId = Guid.NewGuid(),
-                UserId = userId,
-                MediaId = mediaId,
-                Rating = rating,
-                Body = null,
-                CreatedAt = DateTime.UtcNow
-            };
-            db.Reviews.Add(review);
-        }
-        else
-        {
-            review.Rating = rating;
-        }
-
-        await db.SaveChangesAsync(cancellationToken);
-        return new RatingState(review.Rating);
-    }
-
-    public async Task<ReviewState> DeleteReview(
+    public async Task DeleteReview(
         Guid userId, string type, string externalId, CancellationToken cancellationToken)
     {
         var mediaId = await GetExistingMediaId(type, externalId, cancellationToken);
@@ -114,23 +65,6 @@ public sealed class ReviewService(PaletteDbContext db)
             db.Reviews.Remove(review);
             await db.SaveChangesAsync(cancellationToken);
         }
-
-        return new ReviewState(null, null, null);
-    }
-
-    public async Task<RatingState> DeleteRating(
-        Guid userId, string type, string externalId, CancellationToken cancellationToken)
-    {
-        var mediaId = await GetExistingMediaId(type, externalId, cancellationToken);
-        var review = await FindReview(userId, mediaId, cancellationToken);
-
-        if (review is not null)
-        {
-            db.Reviews.Remove(review);
-            await db.SaveChangesAsync(cancellationToken);
-        }
-
-        return new RatingState(null);
     }
 
     private Task<Review?> FindReview(Guid userId, Guid mediaId, CancellationToken cancellationToken) =>
