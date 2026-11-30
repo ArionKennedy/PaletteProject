@@ -1,4 +1,3 @@
-
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -21,28 +20,67 @@ public sealed class MediaMetadataService
     private readonly PaletteDbContext _dbContext;
     private readonly TmdbClient _tmdb;
     private readonly GoogleBooksClient _books;
-    private readonly Dictionary<int, TmdbRecommendationMovie?> _movieDetails = new();
+
+    private readonly Dictionary<int, TmdbRecommendationMovie?>
+        _movieDetails = new();
+
+    private readonly Dictionary<int, TmdbRecommendationTv?>
+        _tvDetails = new();
+
     private const int MaxSavedLookups = 10;
 
     // Initializes the media metadata service.
-    public MediaMetadataService(PaletteDbContext dbContext, TmdbClient tmdb, GoogleBooksClient books)
+    public MediaMetadataService(
+        PaletteDbContext dbContext,
+        TmdbClient tmdb,
+        GoogleBooksClient books)
     {
         ArgumentNullException.ThrowIfNull(dbContext);
+
         _dbContext = dbContext;
         _tmdb = tmdb;
         _books = books;
     }
 
-    // The scoped service shares one response across saved items, selections and candidates.
-    public async Task<TmdbRecommendationMovie?> GetMovieDetailsAsync(int movieId, CancellationToken token)
+    // Retrieves and caches movie recommendation metadata.
+    public async Task<TmdbRecommendationMovie?> GetMovieDetailsAsync(
+        int movieId,
+        CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
+
         if (!_movieDetails.TryGetValue(movieId, out var details))
         {
-            details = await ProviderCallGuard.RunAsync(TmdbConstants.PROVIDER_NAME,
-                () => _tmdb.LookupRecommendationMovieAsync(movieId, token), token);
+            details = await ProviderCallGuard.RunAsync(
+                TmdbConstants.PROVIDER_NAME,
+                () => _tmdb.LookupRecommendationMovieAsync(
+                    movieId, token),
+                token);
+
             _movieDetails.Add(movieId, details);
         }
+
+        return details;
+    }
+
+    // Retrieves and caches TV recommendation metadata.
+    public async Task<TmdbRecommendationTv?> GetTvDetailsAsync(
+        int tvId,
+        CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+
+        if (!_tvDetails.TryGetValue(tvId, out var details))
+        {
+            details = await ProviderCallGuard.RunAsync(
+                TmdbConstants.PROVIDER_NAME,
+                () => _tmdb.LookupRecommendationTvAsync(
+                    tvId, token),
+                token);
+
+            _tvDetails.Add(tvId, details);
+        }
+
         return details;
     }
 
@@ -80,49 +118,100 @@ public sealed class MediaMetadataService
             .ToListAsync(cancellationToken);
 
         var catalog = media.ToDictionary(item => item.MediaId);
+
         var features = new List<MediaFeatures>(catalog.Count);
+
         var remaining = MaxSavedLookups;
         var unavailable = new HashSet<string>();
+
         foreach (var id in ids)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             if (!catalog.TryGetValue(id, out var item))
                 continue;
 
             var feature = MapStoredFeatures(item);
-            if (remaining > 0 && !unavailable.Contains(feature.MediaType))
+
+            if (remaining > 0 &&
+                !unavailable.Contains(feature.MediaType))
             {
                 try
                 {
+                    // Enrich stored movie metadata.
                     if (item.Movie is { TmdbMovieId: > 0 } movie)
                     {
                         remaining--;
-                        var details = await GetMovieDetailsAsync(movie.TmdbMovieId, cancellationToken);
+
+                        var details = await GetMovieDetailsAsync(
+                            movie.TmdbMovieId,
+                            cancellationToken);
+
                         if (details is not null)
-                            feature = RecommendationContentMapper.Movie(id, details, feature);
+                        {
+                            feature = RecommendationContentMapper.Movie(
+                                id,
+                                details,
+                                feature);
+                        }
                     }
-                    else if (item.Book is { } book && !string.IsNullOrWhiteSpace(book.GoogleBooksId))
+
+                    // Enrich stored TV metadata.
+                    else if (item.TvShow is { TmdbTvId: > 0 } tv)
                     {
                         remaining--;
-                        var authors = await ProviderCallGuard.RunAsync(GoogleBooksConstants.PROVIDER_NAME,
-                            () => _books.LookupRecommendationAuthorsAsync(book.GoogleBooksId, cancellationToken),
+
+                        var details = await GetTvDetailsAsync(
+                            tv.TmdbTvId,
                             cancellationToken);
-                        feature = feature with { Authors = RecommendationContentMapper.Names(authors) };
+
+                        if (details is not null)
+                        {
+                            feature = RecommendationContentMapper.Tv(
+                                id,
+                                details,
+                                feature);
+                        }
+                    }
+
+                    // Enrich stored book metadata.
+                    else if (item.Book is { } book &&
+                        !string.IsNullOrWhiteSpace(book.GoogleBooksId))
+                    {
+                        remaining--;
+
+                        var authors = await ProviderCallGuard.RunAsync(
+                            GoogleBooksConstants.PROVIDER_NAME,
+                            () => _books.LookupRecommendationAuthorsAsync(
+                                book.GoogleBooksId,
+                                cancellationToken),
+                            cancellationToken);
+
+                        feature = feature with
+                        {
+                            Authors = RecommendationContentMapper.Names(
+                                authors)
+                        };
                     }
                 }
                 catch (ProviderUnavailableException)
                 {
-                    // Don't spend the remaining budget retrying an unavailable provider.
+                    // Don't spend the remaining budget retrying
+                    // an unavailable media provider.
                     unavailable.Add(feature.MediaType);
                 }
             }
+
             features.Add(feature);
         }
+
         return features;
     }
 
     // Retrieves recommendation features for all stored media.
-    public async Task<IReadOnlyList<MediaFeatures>> GetAllMediaFeaturesAsync(
-        CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<MediaFeatures>>
+        GetAllMediaFeaturesAsync(
+            CancellationToken cancellationToken = default)
     {
         var media = await CreateMediaQuery()
             .ToListAsync(cancellationToken);
@@ -133,7 +222,6 @@ public sealed class MediaMetadataService
     }
 
     // Maps database metadata into recommendation features.
-    // Movie genres are read from PostgreSQL rather than TMDB.
     private static MediaFeatures MapStoredFeatures(Media media)
     {
         return MediaFeatureMapper.Map(

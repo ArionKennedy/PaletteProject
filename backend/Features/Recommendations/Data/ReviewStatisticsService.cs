@@ -1,4 +1,3 @@
-
 using System;
 using System.Linq;
 using System.Threading;
@@ -20,22 +19,92 @@ public sealed class ReviewStatisticsService
         _dbContext = dbContext;
     }
 
-    // Match provider candidates to local reviews in one query; their synthetic GUIDs
-    // are not the primary keys of the persisted movie records.
-    public async Task<IReadOnlyDictionary<int, (int Count, long RatingSum)>> GetMovieStatisticsAsync(
-        int[] tmdbIds, CancellationToken cancellationToken = default)
+    // Retrieves community statistics for movie candidates.
+    public async Task<IReadOnlyDictionary<int, (
+        int Count,
+        long RatingSum)>> GetMovieStatisticsAsync(
+            int[] tmdbIds,
+            CancellationToken cancellationToken = default)
     {
         var rows = await (
             from review in _dbContext.Reviews
-            join movie in _dbContext.Movies on review.MediaId equals movie.MediaId
-            where tmdbIds.Contains(movie.TmdbMovieId) && review.Rating >= 1 && review.Rating <= 5
+            join movie in _dbContext.Movies
+                on review.MediaId equals movie.MediaId
+            where tmdbIds.Contains(movie.TmdbMovieId)
+                && review.Rating >= 1
+                && review.Rating <= 5
             group review by movie.TmdbMovieId into reviews
-            select new { Id = reviews.Key, Count = reviews.Count(), Sum = reviews.Sum(r => (long)r.Rating) }
+            select new
+            {
+                Id = reviews.Key,
+                Count = reviews.Count(),
+                Sum = reviews.Sum(r => (long)r.Rating)
+            }
         ).ToListAsync(cancellationToken);
 
-        return rows.ToDictionary(row => row.Id, row => (row.Count, row.Sum));
+        return rows.ToDictionary(
+            row => row.Id,
+            row => (row.Count, row.Sum));
     }
 
+    // Retrieves community statistics for TV candidates.
+    public async Task<IReadOnlyDictionary<int, (
+        int Count,
+        long RatingSum)>> GetTvStatisticsAsync(
+            int[] tmdbIds,
+            CancellationToken cancellationToken = default)
+    {
+        var rows = await (
+            from review in _dbContext.Reviews
+            join tv in _dbContext.TvShows
+                on review.MediaId equals tv.MediaId
+            where tmdbIds.Contains(tv.TmdbTvId)
+                && review.Rating >= 1
+                && review.Rating <= 5
+            group review by tv.TmdbTvId into reviews
+            select new
+            {
+                Id = reviews.Key,
+                Count = reviews.Count(),
+                Sum = reviews.Sum(r => (long)r.Rating)
+            }
+        ).ToListAsync(cancellationToken);
+
+        return rows.ToDictionary(
+            row => row.Id,
+            row => (row.Count, row.Sum));
+    }
+
+    // Retrieves community statistics for book candidates.
+    public async Task<IReadOnlyDictionary<string, (
+        int Count,
+        long RatingSum)>> GetBookStatisticsAsync(
+            string[] googleBooksIds,
+            CancellationToken cancellationToken = default)
+    {
+        var rows = await (
+            from review in _dbContext.Reviews
+            join book in _dbContext.Books
+                on review.MediaId equals book.MediaId
+            where book.GoogleBooksId != null
+                && googleBooksIds.Contains(book.GoogleBooksId)
+                && review.Rating >= 1
+                && review.Rating <= 5
+            group review by book.GoogleBooksId into reviews
+            select new
+            {
+                Id = reviews.Key,
+                Count = reviews.Count(),
+                Sum = reviews.Sum(r => (long)r.Rating)
+            }
+        ).ToListAsync(cancellationToken);
+
+        return rows.ToDictionary(
+            row => row.Id!,
+            row => (row.Count, row.Sum));
+    }
+
+    // Retrieves community statistics across all stored media.
     public async Task<CommunityReviewStatistics> GetStatisticsAsync(
         CancellationToken cancellationToken = default)
     {

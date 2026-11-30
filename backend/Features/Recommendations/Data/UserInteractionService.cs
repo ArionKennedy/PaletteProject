@@ -1,4 +1,3 @@
-
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -14,6 +13,8 @@ public sealed class UserInteractionService
 {
     private readonly PaletteDbContext _dbContext;
 
+    private const int MaxRecentSelections = 5;
+
     public UserInteractionService(PaletteDbContext dbContext)
     {
         ArgumentNullException.ThrowIfNull(dbContext);
@@ -26,25 +27,25 @@ public sealed class UserInteractionService
     {
         var interactions = new List<UserInteraction>();
 
-        // Movies added to My Library.
+        // Media added to My Library.
         interactions.AddRange(
             await GetLibraryInteractionsAsync(
                 userId,
                 cancellationToken));
 
-        // Movies saved to collections.
+        // Media saved to collections.
         interactions.AddRange(
             await GetCollectionInteractionsAsync(
                 userId,
                 cancellationToken));
 
-        // Movies marked as completed.
+        // Media marked as completed.
         interactions.AddRange(
             await GetCompletedInteractionsAsync(
                 userId,
                 cancellationToken));
 
-        // Movies rated positively.
+        // Media rated positively.
         interactions.AddRange(
             await GetPositiveReviewInteractionsAsync(
                 userId,
@@ -56,23 +57,104 @@ public sealed class UserInteractionService
         return interactions.AsReadOnly();
     }
 
-    // Search selections use provider IDs, not catalog IDs. Limit metadata lookups
-    // by using the five most recently selected distinct movies.
-    public async Task<IReadOnlyList<(int MovieId, DateTimeOffset OccurredAt)>> GetRecentMovieSelectionsAsync(
-        Guid userId, CancellationToken cancellationToken)
+    // Retrieves recent movie selections.
+    public async Task<IReadOnlyList<(int MovieId, DateTimeOffset OccurredAt)>>
+        GetRecentMovieSelectionsAsync(
+            Guid userId,
+            CancellationToken cancellationToken = default)
     {
-        var ids = await _dbContext.SearchInteractions
-            .Where(i => i.UserId == userId && i.MediaType == "movie"
-                && i.Type == InteractionType.SearchSelection)
-            .GroupBy(i => i.ExternalId)
-            .OrderByDescending(group => group.Max(i => i.OccurredAt))
+        var selections = await GetRecentSelectionsAsync(
+            userId,
+            "movie",
+            cancellationToken);
+
+        return selections
+            .Select(item => (
+                MovieId: int.TryParse(item.ExternalId, out var id)
+                    ? id
+                    : 0,
+                item.OccurredAt))
+            .Where(item => item.MovieId > 0)
+            .DistinctBy(item => item.MovieId)
+            .ToArray();
+    }
+
+    // Retrieves recent TV selections.
+    public async Task<IReadOnlyList<(int TvId, DateTimeOffset OccurredAt)>>
+        GetRecentTvSelectionsAsync(
+            Guid userId,
+            CancellationToken cancellationToken = default)
+    {
+        var selections = await GetRecentSelectionsAsync(
+            userId,
+            "tv",
+            cancellationToken);
+
+        return selections
+            .Select(item => (
+                TvId: int.TryParse(item.ExternalId, out var id)
+                    ? id
+                    : 0,
+                item.OccurredAt))
+            .Where(item => item.TvId > 0)
+            .DistinctBy(item => item.TvId)
+            .ToArray();
+    }
+
+    // Retrieves recent book selections.
+    public async Task<IReadOnlyList<(string BookId, DateTimeOffset OccurredAt)>>
+        GetRecentBookSelectionsAsync(
+            Guid userId,
+            CancellationToken cancellationToken = default)
+    {
+        var selections = await GetRecentSelectionsAsync(
+            userId,
+            "book",
+            cancellationToken);
+
+        return selections
+            .Where(item =>
+                !string.IsNullOrWhiteSpace(item.ExternalId))
+            .Select(item => (
+                BookId: item.ExternalId,
+                item.OccurredAt))
+            .ToArray();
+    }
+
+    // Retrieves the most recent distinct selections
+    // for a specific media type.
+    private async Task<IReadOnlyList<(
+        string ExternalId,
+        DateTimeOffset OccurredAt)>>
+        GetRecentSelectionsAsync(
+            Guid userId,
+            string mediaType,
+            CancellationToken cancellationToken)
+    {
+        var selections = await _dbContext.SearchInteractions
+            .AsNoTracking()
+            .Where(interaction =>
+                interaction.UserId == userId &&
+                interaction.MediaType == mediaType &&
+                interaction.Type == InteractionType.SearchSelection)
+            .GroupBy(interaction => interaction.ExternalId)
+            .OrderByDescending(group =>
+                group.Max(interaction => interaction.OccurredAt))
             .ThenBy(group => group.Key)
-            .Select(group => new { Id = group.Key, OccurredAt = group.Max(i => i.OccurredAt) })
-            .Take(5)
+            .Select(group => new
+            {
+                ExternalId = group.Key,
+                OccurredAt = group.Max(
+                    interaction => interaction.OccurredAt)
+            })
+            .Take(MaxRecentSelections)
             .ToListAsync(cancellationToken);
 
-        return ids.Select(item => (MovieId: int.TryParse(item.Id, out var id) ? id : 0, item.OccurredAt))
-            .Where(item => item.MovieId > 0).DistinctBy(item => item.MovieId).ToArray();
+        return selections
+            .Select(item => (
+                item.ExternalId,
+                item.OccurredAt))
+            .ToArray();
     }
 
     // My Library is backed by USER_MEDIA_LOGS.
@@ -112,7 +194,8 @@ public sealed class UserInteractionService
             Guid userId,
             CancellationToken cancellationToken)
     {
-        // InteractionScorer keeps the latest Stored date across all sources.
+        // InteractionScorer keeps the latest Stored date
+        // across all sources.
 
         var items = await _dbContext.CollectionItems
             .AsNoTracking()
@@ -143,9 +226,10 @@ public sealed class UserInteractionService
     {
         var logs = await _dbContext.UserMediaLogs
             .AsNoTracking()
-            .Where(log => log.UserId == userId
-                && log.Status != null
-                && log.Status.Trim().ToLower() == "completed")
+            .Where(log =>
+                log.UserId == userId &&
+                log.Status != null &&
+                log.Status.Trim().ToLower() == "completed")
             .Select(log => new
             {
                 log.MediaId,
@@ -173,9 +257,10 @@ public sealed class UserInteractionService
     {
         var reviews = await _dbContext.Reviews
             .AsNoTracking()
-            .Where(review => review.UserId == userId
-                && review.Rating >= 4
-                && review.Rating <= 5)
+            .Where(review =>
+                review.UserId == userId &&
+                review.Rating >= 4 &&
+                review.Rating <= 5)
             .Select(review => new
             {
                 review.MediaId,
