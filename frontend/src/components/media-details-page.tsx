@@ -78,7 +78,7 @@ export default function MediaDetailsPage({ metaText, errorTitle, media, error, t
         {backHref && Platform.OS === 'web' && (
           <Link href={backHref} asChild>
             <Pressable accessibilityRole="link" style={styles.backButton}>
-              <Text style={[styles.backText, { color: theme.textSecondary, textDecorationLine: 'underline' }]}>Back to list</Text>
+              <Text style={[styles.backText, { color: theme.textSecondary, textDecorationLine: 'underline' }]}>Back</Text>
             </Pressable>
           </Link>
         )}
@@ -106,7 +106,7 @@ export default function MediaDetailsPage({ metaText, errorTitle, media, error, t
       {backHref && Platform.OS === 'web' && (
         <Link href={backHref} asChild>
           <Pressable accessibilityRole="link" style={styles.backButton}>
-            <Text style={[styles.backText, { color: theme.textSecondary, textDecorationLine: 'underline' }]}>Back to list</Text>
+            <Text style={[styles.backText, { color: theme.textSecondary, textDecorationLine: 'underline' }]}>Back</Text>
           </Pressable>
         </Link>
       )}
