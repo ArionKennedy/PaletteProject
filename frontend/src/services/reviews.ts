@@ -25,6 +25,8 @@ async function requestReview<T>(
       throw new Error('Your session was not accepted. Sign in again and retry.');
     }
     if (response.status === 404) {
+      // A missing media or review on lookup just means there is nothing to show.
+      if (method === 'GET') return null as T;
       throw new Error('Add this title to My Library before rating or reviewing it.');
     }
     if (!response.ok) {
