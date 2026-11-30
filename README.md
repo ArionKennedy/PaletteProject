@@ -19,11 +19,13 @@ You do not need the source code, terminal commands, Expo Go, an Expo account, or
 
 ### What You Can Try
 
-- Search for movies by title using data provided by TMDB through the deployed backend.
-- Browse matching movies and their posters.
-- Open a movie to view its description, release information, and runtime when available.
+- Search for Movies, TV shows, Books or Games.
+- Browse results with posters and open a title to see information about it.
+- Save titles to My Library and switch them between Watched/Not Watched or Read/Not Read.
+- Browse My Library by Media type and open saved titles from the preview rows or full lists.
+- Rate saved titles from 1–5 stars, add an optional written review, and edit or remove it later.
 
-Logging watched movies, collections, reviews, recommendations, social features, and analytics are still planned. External testing currently focuses on the movie search flow above.
+Recommendations, social features, and analytics are still planned.
 
 ### App Updates
 
@@ -35,7 +37,7 @@ For developer build and publishing instructions, see [Android APK and OTA Update
 
 ## Core Features
 
-Palette is designed around six core features. The current source includes authentication, media search and discovery, and My Library.
+Palette is designed around six core features. The current source includes authentication, media search and discovery, My Library, and reviews.
 
 - **[Authentication](https://github.com/ArionKennedy/PaletteProject/issues/25)**
   - User account creation, sign-in, and sign-out using Clerk
@@ -49,7 +51,8 @@ Palette is designed around six core features. The current source includes authen
 - **[Logging & Archiving](https://github.com/ArionKennedy/PaletteProject/issues/27)**
   - Add or remove movies, TV shows, and books from their detail pages
   - Browse saved media in My Library by category, swipe through cover previews, and open details from a cover
-  - See [My Library documentation](Docs/logging-and-archiving.md) for the API and verification steps
+  - Rate saved titles from 1–5 stars and add an optional written review
+  - See [My Library documentation](Docs/logging-and-archiving.md) and [Reviews & Ratings](Docs/logging-and-archiving.md#reviews) for the API and verification steps
 
 - **[Recommendations](https://github.com/ArionKennedy/PaletteProject/issues/28)** *(Planned)*
   - Recommend what users may want to watch, read, play, or listen to next
@@ -57,7 +60,7 @@ Palette is designed around six core features. The current source includes authen
   - Support specialized recommendations such as canonical or release-order viewing
 
 - **[Sharing & Social Features](https://github.com/ArionKennedy/PaletteProject/issues/29)** *(Planned)*
-  - Rate and review media
+  - Share ratings and reviews with other users
   - Participate in discussions
   - Share media activity, opinions, and recommendations with other users
 
