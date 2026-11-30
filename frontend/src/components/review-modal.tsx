@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
-  KeyboardAvoidingView,
+  Animated,
+  Keyboard,
   Modal,
   Platform,
   Pressable,
@@ -46,18 +47,45 @@ export function ReviewModal({
   const [error, setError] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
   const [editingExisting] = useState(review !== null);
+  const savingRef = useRef(false);
+  const [translateY] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+
+    const show = Keyboard.addListener('keyboardWillShow', event => {
+      Animated.timing(translateY, {
+        toValue: -event.endCoordinates.height / 2,
+        duration: event.duration ?? 250,
+        useNativeDriver: true,
+      }).start();
+    });
+    const hide = Keyboard.addListener('keyboardWillHide', event => {
+      Animated.timing(translateY, {
+        toValue: 0,
+        duration: event.duration ?? 250,
+        useNativeDriver: true,
+      }).start();
+    });
+
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, [translateY]);
 
   function close() {
     if (!saving) onClose();
   }
 
   async function save() {
-    if (saving) return;
+    if (savingRef.current) return;
     if (draftRating === null) {
       setError('A rating is required.');
       return;
     }
 
+    savingRef.current = true;
     setSaving(true);
     setError(null);
     try {
@@ -65,10 +93,12 @@ export function ReviewModal({
         rating: draftRating,
         body: draftBody.trim() || undefined,
       });
+      savingRef.current = false;
       setSaving(false);
       onSaved(result);
       onClose();
     } catch (problem) {
+      savingRef.current = false;
       setError(problem instanceof Error ? problem.message : 'Could not save your rating or review.');
       setSaving(false);
     }
@@ -95,16 +125,19 @@ export function ReviewModal({
       transparent
       visible
       onRequestClose={close}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.overlay}>
+      <View style={styles.root}>
+      <View style={styles.overlay}>
         <Pressable
           accessibilityLabel="Close review dialog"
           accessibilityRole="button"
           onPress={close}
           style={StyleSheet.absoluteFill}
         />
-        <View style={[styles.modal, { backgroundColor: theme.backgroundElement }]}>
+        <Animated.View
+          style={[
+            styles.modal,
+            { backgroundColor: theme.backgroundElement, transform: [{ translateY }] },
+          ]}>
           <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>
             Rate & review
           </Text>
@@ -139,9 +172,9 @@ export function ReviewModal({
             accessibilityLabel="Review"
             editable={!saving}
             multiline
-            onBlur={() => setFocused(false)}
+            onBlur={Platform.OS === 'web' ? () => setFocused(false) : undefined}
             onChangeText={setDraftBody}
-            onFocus={() => setFocused(true)}
+            onFocus={Platform.OS === 'web' ? () => setFocused(true) : undefined}
             placeholder="Write a review (optional)"
             placeholderTextColor={theme.textSecondary}
             style={[
@@ -150,7 +183,7 @@ export function ReviewModal({
                 backgroundColor: theme.backgroundSelected,
                 color: theme.text,
               },
-              focused && {
+              focused && Platform.OS === 'web' && {
                 outlineWidth: 1.5,
                 outlineStyle: 'solid',
                 outlineColor: theme.border,
@@ -185,16 +218,21 @@ export function ReviewModal({
               label={editingExisting ? 'Update' : 'Save'}
               variant="filled"
               onPress={() => void save()}
+              onPressIn={() => void save()}
               disabled={saving}
             />
           </View>
-        </View>
-      </KeyboardAvoidingView>
+        </Animated.View>
+      </View>
+      </View>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
   overlay: {
     flex: 1,
     alignItems: 'center',
