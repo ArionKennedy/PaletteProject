@@ -18,29 +18,29 @@ using Microsoft.AspNetCore.Authorization;
 
 DotNetEnv.Env.NoClobber().TraversePath().Load();
 
-DotNetEnv.Env.NoClobber().TraversePath().Load();
-
 var builder = WebApplication.CreateBuilder(args);
 
 // Configure PostgreSQL database.
-var connectionString =
-    builder.Configuration.GetConnectionString("DefaultConnection");
-
-if (string.IsNullOrWhiteSpace(connectionString))
-{
-    connectionString = new Npgsql.NpgsqlConnectionStringBuilder
-    {
-        Host = "localhost",
-        Port = int.Parse(
-            builder.Configuration["POSTGRES_PORT"] ?? "5432"),
-        Database = builder.Configuration["POSTGRES_DB"],
-        Username = builder.Configuration["POSTGRES_USER"],
-        Password = builder.Configuration["POSTGRES_PASSWORD"]
-    }.ConnectionString;
-}
-
 builder.Services.AddDbContext<PaletteDbContext>(options =>
-    options.UseNpgsql(connectionString));
+{
+    var connectionString =
+        builder.Configuration.GetConnectionString("DefaultConnection");
+
+    if (string.IsNullOrWhiteSpace(connectionString))
+    {
+        connectionString = new Npgsql.NpgsqlConnectionStringBuilder
+        {
+            Host = "localhost",
+            Port = int.Parse(
+                builder.Configuration["POSTGRES_PORT"] ?? "5432"),
+            Database = builder.Configuration["POSTGRES_DB"],
+            Username = builder.Configuration["POSTGRES_USER"],
+            Password = builder.Configuration["POSTGRES_PASSWORD"]
+        }.ConnectionString;
+    }
+
+    options.UseNpgsql(connectionString);
+});
 
 // Configure OpenAPI.
 builder.Services.AddOpenApi();
@@ -58,9 +58,10 @@ builder.Services.AddLookupFeature();
 builder.Services.AddLoggingFeature();
 builder.Services.AddUserService();
 
-// Register the original recommendation engine integration.
+// Register recommendation engine services.
 builder.Services.AddRecommendationFeature();
 
+// Configure CORS.
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("FrontendDev", policy =>
@@ -130,6 +131,7 @@ app.UseAuthorization();
 
 app.UseMiddleware<EnsureUserExistsMiddleware>();
 
+// Backend connectivity endpoint.
 app.MapGet("/api/test", () =>
     Results.Ok(new
     {
@@ -137,11 +139,13 @@ app.MapGet("/api/test", () =>
     })
 ).AllowAnonymous();
 
-// Existing endpoints.
+// Existing application endpoints.
 app.MapLibrary();
 app.MapHealthEndpoints();
 app.MapSearchEndpoints();
 app.MapLookupEndpoints();
+
+// Search interaction endpoints.
 app.MapSearchInteractionEndpoints();
 
 // Personalized movie recommendations.
