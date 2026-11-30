@@ -64,7 +64,9 @@ function LibraryOverview() {
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}>
         <PageHeader title="My Library" showUserMenu={Platform.OS !== 'web'} titleAction={
           <Pressable
             accessibilityRole="button"
