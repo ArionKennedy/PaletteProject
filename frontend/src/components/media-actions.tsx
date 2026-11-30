@@ -25,6 +25,7 @@ export function MediaActions({
   onOpenEditor,
 }: MediaActionsProps) {
   const theme = useTheme();
+  const [librarySaved, setLibrarySaved] = useState(initialSaved);
   const [libraryError, setLibraryError] = useState<string | null>(null);
 
   return (
@@ -35,8 +36,9 @@ export function MediaActions({
           externalId={externalId}
           initialSaved={initialSaved}
           onError={setLibraryError}
+          onSavedChange={setLibrarySaved}
         />
-        {showRateButton && (
+        {showRateButton && librarySaved && (
           <ActionButton
             label="Rate title"
             variant="outline"
