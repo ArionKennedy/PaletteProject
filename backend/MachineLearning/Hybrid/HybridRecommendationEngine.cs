@@ -199,6 +199,11 @@ public sealed class HybridRecommendationEngine
         {
             "movie" =>
                 HasCategoricalEvidence(
+                    profile.AuthorPreferences,
+                    media.Authors,
+                    _contentWeights.Author) ||
+
+                HasCategoricalEvidence(
                     profile.DirectorPreferences,
                     media.Directors,
                     _contentWeights.Director) ||

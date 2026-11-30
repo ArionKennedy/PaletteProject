@@ -8,7 +8,7 @@ using Xunit;
 
 public class InteractionScorerTests
 {
-    private readonly InteractionScorer _scorer = new();
+    private readonly InteractionScorer _scorer = new(asOf: DateTimeOffset.UnixEpoch);
     private readonly Guid _userId = Guid.NewGuid();
     private readonly Guid _mediaId = Guid.NewGuid();
 
@@ -74,6 +74,24 @@ public class InteractionScorerTests
     }
 
     // Interaction scoring
+
+    [Fact]
+    public void StoredAndSelectedSignalsDecayAndRepeatUsesLatestSelection()
+    {
+        var now = DateTimeOffset.UnixEpoch;
+        var old = now.AddDays(-180);
+        var recent = now.AddDays(-90);
+        var events = new[]
+        {
+            CreateInteraction(_userId, _mediaId, InteractionType.SearchSelection, old),
+            CreateInteraction(_userId, _mediaId, InteractionType.Stored, old),
+            CreateInteraction(_userId, _mediaId, InteractionType.SearchSelection, recent)
+        };
+        var scorer = new InteractionScorer(asOf: now);
+        // Stored: 2 / 4. Latest selection: 1 / 2. Older duplicate adds nothing.
+        Assert.Equal(1f, scorer.Score(_userId, events)[_mediaId], 5);
+        Assert.Equal(1f, scorer.Score(_userId, events.Reverse().ToArray())[_mediaId], 5);
+    }
 
     // Verifies that empty interactions produce an empty score dictionary.
     [Fact]
@@ -402,7 +420,7 @@ public class InteractionScorerTests
     public void ScoreAccumulatedWeightOverflowThrowsException()
     {
         var scorer = new InteractionScorer(new InteractionWeights(
-            Stored: float.MaxValue, Completed: float.MaxValue));
+            Stored: float.MaxValue, Completed: float.MaxValue), asOf: DateTimeOffset.UnixEpoch);
 
         Assert.Throws<OverflowException>(() => scorer.Score(_userId,
             CreateInteractions(InteractionType.Stored, InteractionType.Completed)));

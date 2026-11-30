@@ -4,6 +4,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Backend.Constants;
+using Backend.Providers;
+using Backend.Providers.GoogleBooks;
+using Backend.Providers.Tmdb;
+using Backend.Shared.Errors;
 using Microsoft.EntityFrameworkCore;
 using Palette.Api.Data;
 using Palette.Api.Models;
@@ -14,12 +19,31 @@ namespace Backend.Features.Recommendations.Data;
 public sealed class MediaMetadataService
 {
     private readonly PaletteDbContext _dbContext;
+    private readonly TmdbClient _tmdb;
+    private readonly GoogleBooksClient _books;
+    private readonly Dictionary<int, TmdbRecommendationMovie?> _movieDetails = new();
+    private const int MaxSavedLookups = 10;
 
     // Initializes the media metadata service.
-    public MediaMetadataService(PaletteDbContext dbContext)
+    public MediaMetadataService(PaletteDbContext dbContext, TmdbClient tmdb, GoogleBooksClient books)
     {
         ArgumentNullException.ThrowIfNull(dbContext);
         _dbContext = dbContext;
+        _tmdb = tmdb;
+        _books = books;
+    }
+
+    // The scoped service shares one response across saved items, selections and candidates.
+    public async Task<TmdbRecommendationMovie?> GetMovieDetailsAsync(int movieId, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!_movieDetails.TryGetValue(movieId, out var details))
+        {
+            details = await ProviderCallGuard.RunAsync(TmdbConstants.PROVIDER_NAME,
+                () => _tmdb.LookupRecommendationMovieAsync(movieId, token), token);
+            _movieDetails.Add(movieId, details);
+        }
+        return details;
     }
 
     // Retrieves recommendation features for a single media item.
@@ -55,9 +79,45 @@ public sealed class MediaMetadataService
             .Where(item => ids.Contains(item.MediaId))
             .ToListAsync(cancellationToken);
 
-        return media
-            .Select(MapStoredFeatures)
-            .ToArray();
+        var catalog = media.ToDictionary(item => item.MediaId);
+        var features = new List<MediaFeatures>(catalog.Count);
+        var remaining = MaxSavedLookups;
+        var unavailable = new HashSet<string>();
+        foreach (var id in ids)
+        {
+            if (!catalog.TryGetValue(id, out var item))
+                continue;
+
+            var feature = MapStoredFeatures(item);
+            if (remaining > 0 && !unavailable.Contains(feature.MediaType))
+            {
+                try
+                {
+                    if (item.Movie is { TmdbMovieId: > 0 } movie)
+                    {
+                        remaining--;
+                        var details = await GetMovieDetailsAsync(movie.TmdbMovieId, cancellationToken);
+                        if (details is not null)
+                            feature = RecommendationContentMapper.Movie(id, details, feature);
+                    }
+                    else if (item.Book is { } book && !string.IsNullOrWhiteSpace(book.GoogleBooksId))
+                    {
+                        remaining--;
+                        var authors = await ProviderCallGuard.RunAsync(GoogleBooksConstants.PROVIDER_NAME,
+                            () => _books.LookupRecommendationAuthorsAsync(book.GoogleBooksId, cancellationToken),
+                            cancellationToken);
+                        feature = feature with { Authors = RecommendationContentMapper.Names(authors) };
+                    }
+                }
+                catch (ProviderUnavailableException)
+                {
+                    // Don't spend the remaining budget retrying an unavailable provider.
+                    unavailable.Add(feature.MediaType);
+                }
+            }
+            features.Add(feature);
+        }
+        return features;
     }
 
     // Retrieves recommendation features for all stored media.

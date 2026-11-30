@@ -42,6 +42,23 @@ public sealed class GoogleBooksClient(HttpClient httpClient)
         return await ReadBodyAsync<GoogleBooksVolume>(response, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<string>> LookupRecommendationAuthorsAsync(
+        string volumeId, CancellationToken cancellationToken)
+    {
+        using var response = await httpClient.GetAsync(
+            $"{GoogleBooksConstants.VOLUME_PATH}/{Uri.EscapeDataString(volumeId)}?fields=volumeInfo(authors)",
+            cancellationToken);
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.ServiceUnavailable)
+            return [];
+
+        response.EnsureSuccessStatusCode();
+        var volume = await ReadBodyAsync<RecommendationVolume>(response, cancellationToken);
+        return volume.VolumeInfo?.Authors ?? [];
+    }
+
+    private sealed record RecommendationVolume(RecommendationVolumeInfo? VolumeInfo);
+    private sealed record RecommendationVolumeInfo(List<string>? Authors);
+
     private static async Task<T> ReadBodyAsync<T>(
         HttpResponseMessage response,
         CancellationToken cancellationToken)

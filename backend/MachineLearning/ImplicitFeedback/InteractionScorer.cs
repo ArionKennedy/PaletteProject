@@ -8,12 +8,15 @@ namespace Palette.Api.MachineLearning.ImplicitFeedback;
 
 public sealed class InteractionScorer
 {
+    private const double HalfLifeDays = 90;
     private readonly InteractionWeights _weights;
+    private readonly DateTimeOffset _asOf;
 
     // Creates an interaction scorer with validated weights.
-    public InteractionScorer(InteractionWeights? weights = null)
+    public InteractionScorer(InteractionWeights? weights = null, DateTimeOffset? asOf = null)
     {
         _weights = weights ?? new InteractionWeights();
+        _asOf = asOf ?? DateTimeOffset.UtcNow;
 
         ValidateWeights(_weights);
     }
@@ -40,6 +43,12 @@ public sealed class InteractionScorer
         };
     }
 
+    public float GetWeight(InteractionType type, DateTimeOffset occurredAt)
+    {
+        double ageDays = Math.Max(0, (_asOf - occurredAt).TotalDays);
+        return (float)(GetWeight(type) * Math.Pow(0.5, ageDays / HalfLifeDays));
+    }
+
     // Sums each user's interactions once per media and type, omitting other users
     // and interaction types with zero weight.
     public IReadOnlyDictionary<Guid, float> Score(
@@ -50,8 +59,7 @@ public sealed class InteractionScorer
 
         var mediaScores = new Dictionary<Guid, float>();
 
-        var processedInteractions =
-            new HashSet<(Guid MediaId, InteractionType Type)>();
+        var latest = new Dictionary<(Guid MediaId, InteractionType Type), DateTimeOffset>();
 
         foreach (var interaction in interactions)
         {
@@ -62,14 +70,16 @@ public sealed class InteractionScorer
                 continue;
             }
 
-            float weight = GetWeight(interaction.Type);
-
             var key = (interaction.MediaId, interaction.Type);
-
-            if (!processedInteractions.Add(key))
+            if (!latest.TryGetValue(key, out var previous) || previous < interaction.OccurredAt)
             {
-                continue;
+                latest[key] = interaction.OccurredAt;
             }
+        }
+
+        foreach (var (key, timestamp) in latest)
+        {
+            float weight = GetWeight(key.Type, timestamp);
 
             if (weight == 0f)
             {
@@ -78,7 +88,7 @@ public sealed class InteractionScorer
 
             float updatedScore =
                 mediaScores.GetValueOrDefault(
-                    interaction.MediaId) + weight;
+                    key.MediaId) + weight;
 
             if (!float.IsFinite(updatedScore))
             {
@@ -86,7 +96,7 @@ public sealed class InteractionScorer
                     "Accumulated interaction weight is too large.");
             }
 
-            mediaScores[interaction.MediaId] = updatedScore;
+            mediaScores[key.MediaId] = updatedScore;
         }
 
         return new System.Collections.ObjectModel

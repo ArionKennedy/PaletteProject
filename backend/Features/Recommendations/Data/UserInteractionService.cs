@@ -56,6 +56,25 @@ public sealed class UserInteractionService
         return interactions.AsReadOnly();
     }
 
+    // Search selections use provider IDs, not catalog IDs. Limit metadata lookups
+    // by using the five most recently selected distinct movies.
+    public async Task<IReadOnlyList<(int MovieId, DateTimeOffset OccurredAt)>> GetRecentMovieSelectionsAsync(
+        Guid userId, CancellationToken cancellationToken)
+    {
+        var ids = await _dbContext.SearchInteractions
+            .Where(i => i.UserId == userId && i.MediaType == "movie"
+                && i.Type == InteractionType.SearchSelection)
+            .GroupBy(i => i.ExternalId)
+            .OrderByDescending(group => group.Max(i => i.OccurredAt))
+            .ThenBy(group => group.Key)
+            .Select(group => new { Id = group.Key, OccurredAt = group.Max(i => i.OccurredAt) })
+            .Take(5)
+            .ToListAsync(cancellationToken);
+
+        return ids.Select(item => (MovieId: int.TryParse(item.Id, out var id) ? id : 0, item.OccurredAt))
+            .Where(item => item.MovieId > 0).DistinctBy(item => item.MovieId).ToArray();
+    }
+
     // My Library is backed by USER_MEDIA_LOGS.
     // Any existing library log represents a saved item,
     // regardless of its completion status.
@@ -93,18 +112,11 @@ public sealed class UserInteractionService
             Guid userId,
             CancellationToken cancellationToken)
     {
-        // Avoid counting the same movie twice as Stored
-        // when it exists in both My Library and a collection.
-        var libraryMediaIds = _dbContext.UserMediaLogs
-            .AsNoTracking()
-            .Where(log => log.UserId == userId)
-            .Select(log => log.MediaId);
+        // InteractionScorer keeps the latest Stored date across all sources.
 
         var items = await _dbContext.CollectionItems
             .AsNoTracking()
             .Where(item => item.Collection.UserId == userId)
-            .Where(item =>
-                !libraryMediaIds.Contains(item.MediaId))
             .Select(item => new
             {
                 item.MediaId,

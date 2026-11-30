@@ -16,13 +16,31 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.AspNetCore.Authorization;
 
+DotNetEnv.Env.NoClobber().TraversePath().Load();
+
+DotNetEnv.Env.NoClobber().TraversePath().Load();
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Configure PostgreSQL database.
+var connectionString =
+    builder.Configuration.GetConnectionString("DefaultConnection");
+
+if (string.IsNullOrWhiteSpace(connectionString))
+{
+    connectionString = new Npgsql.NpgsqlConnectionStringBuilder
+    {
+        Host = "localhost",
+        Port = int.Parse(
+            builder.Configuration["POSTGRES_PORT"] ?? "5432"),
+        Database = builder.Configuration["POSTGRES_DB"],
+        Username = builder.Configuration["POSTGRES_USER"],
+        Password = builder.Configuration["POSTGRES_PASSWORD"]
+    }.ConnectionString;
+}
+
 builder.Services.AddDbContext<PaletteDbContext>(options =>
-    options.UseNpgsql(
-        builder.Configuration.GetConnectionString(
-            "DefaultConnection")));
+    options.UseNpgsql(connectionString));
 
 // Configure OpenAPI.
 builder.Services.AddOpenApi();

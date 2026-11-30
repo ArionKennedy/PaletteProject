@@ -41,6 +41,13 @@ public sealed class ContentBasedModel
         switch (mediaType)
         {
             case "movie":
+                AddCategoricalScore(
+                    profile.AuthorPreferences,
+                    candidate.Authors,
+                    _weights.Author,
+                    ref weightedSum,
+                    ref totalWeight);
+                goto case "tv";
             case "tv":
                 AddCategoricalScore(
                     profile.DirectorPreferences,

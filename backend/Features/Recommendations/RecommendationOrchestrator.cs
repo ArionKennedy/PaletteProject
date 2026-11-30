@@ -1,6 +1,8 @@
 
 using System.Security.Cryptography;
 using System.Text;
+using Backend.Constants;
+using Backend.Providers;
 using Backend.Features.Recommendations.Data;
 using Backend.Features.Recommendations.Discovery;
 using Backend.Providers.Tmdb;
@@ -28,19 +30,22 @@ public sealed class RecommendationOrchestrator
     private readonly MovieCandidateDiscoveryService _discovery;
     private readonly MovieCandidateFilterService _filter;
     private readonly TmdbClient _tmdb;
+    private readonly ReviewStatisticsService _reviews;
 
     public RecommendationOrchestrator(
         UserInteractionService interactions,
         MediaMetadataService metadata,
         MovieCandidateDiscoveryService discovery,
         MovieCandidateFilterService filter,
-        TmdbClient tmdb)
+        TmdbClient tmdb,
+        ReviewStatisticsService reviews)
     {
         _interactions = interactions;
         _metadata = metadata;
         _discovery = discovery;
         _filter = filter;
         _tmdb = tmdb;
+        _reviews = reviews;
     }
 
     public async Task<IReadOnlyList<RecommendedMovie>> RecommendMoviesAsync(
@@ -73,6 +78,8 @@ public sealed class RecommendationOrchestrator
             $"[Recommendations] User interactions: {interactions.Count}");
 
         var mediaIds = interactions
+            .OrderByDescending(i => i.OccurredAt)
+            .ThenBy(i => i.MediaId)
             .Select(i => i.MediaId)
             .Distinct()
             .ToArray();
@@ -95,7 +102,19 @@ public sealed class RecommendationOrchestrator
             interactionScorer.BuildWeightedInteractions(
                 userId,
                 interactions,
-                featureLookup);
+                featureLookup).ToList();
+
+        var selections = await _interactions.GetRecentMovieSelectionsAsync(userId, cancellationToken);
+        foreach (var (movieId, occurredAt) in selections)
+        {
+            var details = await GetMovieDetailsAsync(movieId, cancellationToken);
+            if (details is not null)
+            {
+                weightedInteractions.Add(new WeightedMediaInteraction(
+                    ToFeatures(movieId, details),
+                    interactionScorer.GetWeight(InteractionType.SearchSelection, occurredAt)));
+            }
+        }
 
         Console.WriteLine(
             $"[Recommendations] Weighted interactions: {weightedInteractions.Count}");
@@ -115,129 +134,59 @@ public sealed class RecommendationOrchestrator
         Console.WriteLine(
             $"[Recommendations] Preferred genres: {string.Join(", ", preferredGenres)}");
 
-        // No preferred genres: general recommendations.
-        if (preferredGenres.Length == 0)
+        IReadOnlyList<TmdbMovieSummary> selected = [];
+        if (preferredGenres.Length > 0)
         {
-            Console.WriteLine(
-                "[Recommendations] Using general fallback: No preferred genres.");
-
-            return await GetGeneralMoviesAsync(
-                userId,
-                limit,
+            var discovered = await ProviderCallGuard.RunAsync(
+                TmdbConstants.PROVIDER_NAME,
+                () => _discovery.DiscoverAsync(preferredGenres, cancellationToken: cancellationToken),
                 cancellationToken);
+            selected = await _filter.FilterInteractedAsync(userId, discovered, cancellationToken);
         }
 
-        // STEP 5: Discover movies matching preferences.
-        var discovered = await _discovery.DiscoverAsync(
-            preferredGenres,
-            cancellationToken: cancellationToken);
+        if (selected.Count == 0)
+            selected = await GetGeneralCandidatesAsync(userId, cancellationToken);
 
-        Console.WriteLine(
-            $"[Recommendations] Discovered movies: {discovered.Count}");
+        if (selected.Count == 0)
+            return [];
 
-        // Remove movies the user has completed.
-        var filtered = await _filter.FilterInteractedAsync(
-            userId,
-            discovered,
-            cancellationToken);
+        var localReviews = await _reviews.GetMovieStatisticsAsync(
+            selected.Select(movie => movie.Id).ToArray(), cancellationToken);
 
-        Console.WriteLine(
-            $"[Recommendations] Movies after filtering: {filtered.Count}");
+        // A genre-less profile can still match movie runtime, writers, directors or studios.
+        var needsDetails = preferredGenres.Length > 0 || profile.PreferredRuntimeMinutes.HasValue
+            || profile.AuthorPreferences.Values.Any(weight => weight > 0)
+            || profile.DirectorPreferences.Values.Any(weight => weight > 0)
+            || profile.StudioPreferences.Values.Any(weight => weight > 0);
 
-        var selected = filtered
-            .DistinctBy(movie => movie.Id)
-            .Take(30)
-            .ToArray();
-
-        Console.WriteLine(
-            $"[Recommendations] Selected candidates: {selected.Length}");
-
-        if (selected.Length == 0)
-        {
-            Console.WriteLine(
-                "[Recommendations] Using general fallback: No eligible candidates.");
-
-            return await GetGeneralMoviesAsync(
-                userId,
-                limit,
-                cancellationToken);
-        }
-
-        // STEP 6: Build candidates for the hybrid engine.
         var candidates = new List<RecommendationCandidate>();
-
-        var candidateLookup =
-            new Dictionary<Guid, TmdbMovieSummary>();
-
+        var candidateLookup = new Dictionary<Guid, TmdbMovieSummary>();
         foreach (var movie in selected)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var details = needsDetails ? await GetMovieDetailsAsync(movie.Id, cancellationToken) : null;
+            var featuresForMovie = details is not null
+                ? ToFeatures(movie.Id, details)
+                : new MediaFeatures(CreateCandidateId(movie.Id), "movie", [], [], [], [], []);
 
-            var details = await _tmdb.LookupMovieAsync(
-                movie.Id,
-                cancellationToken);
-
-            if (details == null)
+            // Details and summary describe the same TMDB votes; use only one valid pair.
+            var count = details?.VoteCount ?? 0;
+            var rating = ConvertTmdbRating(details?.VoteAverage);
+            if (count <= 0 || rating is null)
             {
-                Console.WriteLine(
-                    $"[Recommendations] TMDB details unavailable: {movie.Id}");
-
-                continue;
+                count = movie.VoteCount;
+                rating = ConvertTmdbRating(movie.VoteAverage);
             }
 
-            var candidateId = CreateCandidateId(movie.Id);
+            var externalCount = count > 0 && rating.HasValue ? count : 0;
+            localReviews.TryGetValue(movie.Id, out var local);
+            long totalCount = (long)local.Count + externalCount;
+            double ratingSum = local.RatingSum + (double)externalCount * rating.GetValueOrDefault();
 
-            var genres = details.Genres?
-                .Select(g => g.Name)
-                .ToArray() ?? [];
-
-            var mediaFeatures = new MediaFeatures(
-                MediaId: candidateId,
-                MediaType: "movie",
-                Genres: genres,
-                Authors: [],
-                Directors: [],
-                Studios: [],
-                Publishers: [],
-                RuntimeMinutes: details.Runtime);
-
-            // TMDB vote count provides an external
-            // popularity signal.
-            int voteCount = Math.Max(
-                0,
-                details.VoteCount);
-
-            // Convert TMDB's 0-10 rating to 1-5.
-            float? averageRating = ConvertTmdbRating(
-                details.VoteAverage);
-
-            // BayesianRatingScorer requires a valid rating
-            // whenever the vote count is positive.
-            if (!averageRating.HasValue)
-            {
-                voteCount = 0;
-            }
-
-            candidates.Add(new RecommendationCandidate(
-                Media: mediaFeatures,
-                ReviewCount: voteCount,
-                AverageRating: averageRating));
-
-            candidateLookup[candidateId] = movie;
-        }
-
-        Console.WriteLine(
-            $"[Recommendations] Valid hybrid candidates: {candidates.Count}");
-
-        if (candidates.Count == 0)
-        {
-            Console.WriteLine(
-                "[Recommendations] Using general fallback: No valid TMDB candidates.");
-
-            return await GetGeneralMoviesAsync(
-                userId,
-                limit,
-                cancellationToken);
+            candidates.Add(new RecommendationCandidate(featuresForMovie,
+                (int)Math.Min(totalCount, int.MaxValue),
+                totalCount == 0 ? null : (float)(ratingSum / totalCount)));
+            candidateLookup.Add(featuresForMovie.MediaId, movie);
         }
 
         // STEP 7: Calculate population scoring statistics.
@@ -294,17 +243,6 @@ public sealed class RecommendationOrchestrator
         Console.WriteLine(
             $"[Recommendations] Hybrid engine results: {ranked.Count}");
 
-        if (ranked.Count == 0)
-        {
-            Console.WriteLine(
-                "[Recommendations] Using general fallback: Hybrid engine returned no results.");
-
-            return await GetGeneralMoviesAsync(
-                userId,
-                limit,
-                cancellationToken);
-        }
-
         // STEP 9: Return ranked movies to Explore.
         var recommendations = ranked.Select(result =>
         {
@@ -337,69 +275,26 @@ public sealed class RecommendationOrchestrator
         return recommendations;
     }
 
-    // General recommendations for users without preferences
-    // or without eligible personalized candidates.
-    private async Task<IReadOnlyList<RecommendedMovie>>
-        GetGeneralMoviesAsync(
-            Guid userId,
-            int limit,
-            CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<TmdbMovieSummary>> GetGeneralCandidatesAsync(
+        Guid userId, CancellationToken cancellationToken)
     {
-        Console.WriteLine(
-            "[Recommendations] Loading general TMDB movies.");
-
-        var results = new List<TmdbMovieSummary>();
-        var seenIds = new HashSet<int>();
-
-        for (int page = 1;
-             page <= 5 && results.Count < limit;
-             page++)
+        var results = new Dictionary<int, TmdbMovieSummary>();
+        // Bound discovery independently of the response limit: rank before taking top N.
+        for (int page = 1; page <= 5; page++)
         {
-            var response = await _tmdb.DiscoverPopularMoviesAsync(
-                page,
+            var response = await ProviderCallGuard.RunAsync(
+                TmdbConstants.PROVIDER_NAME,
+                () => _tmdb.DiscoverPopularMoviesAsync(page, cancellationToken),
                 cancellationToken);
+            foreach (var movie in response.Results)
+                if (movie.Id > 0)
+                    results.TryAdd(movie.Id, movie);
 
-            var filtered = await _filter.FilterInteractedAsync(
-                userId,
-                response.Results,
-                cancellationToken);
-
-            foreach (var movie in filtered)
-            {
-                if (seenIds.Add(movie.Id))
-                {
-                    results.Add(movie);
-                }
-
-                if (results.Count >= limit)
-                {
-                    break;
-                }
-            }
-
-            if (page >= response.TotalPages)
-            {
+            if (page >= response.TotalPages || response.Results.Count == 0)
                 break;
-            }
         }
 
-        var generalRecommendations = results
-            .Take(limit)
-            .Select(movie => new RecommendedMovie(
-                TmdbMovieId: movie.Id,
-                Title: movie.Title,
-                PosterPath: movie.PosterPath,
-                ReleaseDate: movie.ReleaseDate,
-                FinalScore: 0,
-                ContentScore: null,
-                PopularityScore: 0,
-                RatingQualityScore: 0))
-            .ToArray();
-
-        Console.WriteLine(
-            $"[Recommendations] Returning {generalRecommendations.Length} general movies.");
-
-        return generalRecommendations;
+        return await _filter.FilterInteractedAsync(userId, results.Values, cancellationToken);
     }
 
     // Converts TMDB's 0-10 scale to the 1-5 range
@@ -408,16 +303,21 @@ public sealed class RecommendationOrchestrator
     {
         if (!rating.HasValue ||
             !float.IsFinite(rating.Value) ||
-            rating.Value < 2f ||
+            rating.Value <= 0f ||
             rating.Value > 10f)
         {
             return null;
         }
 
-        return rating.Value / 2f;
+        return Math.Max(1f, rating.Value / 2f);
     }
 
-    // Generates a deterministic ID for each TMDB movie.
+    private Task<TmdbRecommendationMovie?> GetMovieDetailsAsync(int movieId, CancellationToken cancellationToken) =>
+        _metadata.GetMovieDetailsAsync(movieId, cancellationToken);
+
+    private static MediaFeatures ToFeatures(int movieId, TmdbRecommendationMovie details) =>
+        RecommendationContentMapper.Movie(CreateCandidateId(movieId), details);
+
     private static Guid CreateCandidateId(int tmdbId)
     {
         var bytes = SHA256.HashData(

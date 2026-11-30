@@ -239,10 +239,18 @@ public class ContentBasedModelTests
             pageCount: 300f);
 
         var candidate = CreateMedia(
-            genres: ["Action"], authors: ["Author B"],
+            genres: ["Action"], authors: ["Author A"],
             publishers: ["Publisher B"], pageCount: 900);
 
         Assert.Equal(1f, _model.Predict(profile, candidate), 6);
+    }
+
+    [Fact]
+    public void MovieWriterMatchContributesWithoutGenreEvidence()
+    {
+        var profile = CreateProfile(authors: new() { ["Writer"] = 3f });
+        Assert.Equal(1f, _model.Predict(profile, CreateMedia(authors: ["Writer"])));
+        Assert.Equal(0f, _model.Predict(profile, CreateMedia(authors: ["Other"])));
     }
 
     // Verifies that media types are normalized before prediction.

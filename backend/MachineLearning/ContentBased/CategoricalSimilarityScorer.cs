@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Palette.Api.MachineLearning.LinearAlgebra;
 
 namespace Palette.Api.MachineLearning.ContentBased;
 
@@ -16,7 +15,7 @@ public static class CategoricalSimilarityScorer
         ArgumentNullException.ThrowIfNull(features);
 
         var normalizedPreferences =
-            new Dictionary<string, float>(
+            new Dictionary<string, double>(
                 StringComparer.OrdinalIgnoreCase);
 
         foreach (var preference in preferences)
@@ -47,30 +46,15 @@ public static class CategoricalSimilarityScorer
                 .Select(feature => feature.Trim()),
             StringComparer.OrdinalIgnoreCase);
 
-        var vocabulary = new HashSet<string>(
-            normalizedPreferences.Keys,
-            StringComparer.OrdinalIgnoreCase);
-
-        vocabulary.UnionWith(featureSet);
-
-        float[] userVector = new float[vocabulary.Count];
-        float[] mediaVector = new float[vocabulary.Count];
-
-        int index = 0;
-
-        foreach (string feature in vocabulary)
+        // The candidate is a binary vector, so its squared norm is its size.
+        double normSquared = 0, dot = 0;
+        foreach (var (feature, weight) in normalizedPreferences)
         {
-            userVector[index] =
-                normalizedPreferences.GetValueOrDefault(feature);
-
-            mediaVector[index] =
-                featureSet.Contains(feature) ? 1f : 0f;
-
-            index++;
+            normSquared += weight * weight;
+            if (featureSet.Contains(feature)) dot += weight;
         }
 
-        return VectorMath.CosineSimilarity(
-            userVector,
-            mediaVector);
+        if (normSquared == 0 || featureSet.Count == 0) return 0f;
+        return (float)Math.Clamp(dot / Math.Sqrt(normSquared * featureSet.Count), 0d, 1d);
     }
 }

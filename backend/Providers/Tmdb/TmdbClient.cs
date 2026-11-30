@@ -166,6 +166,19 @@ public sealed class TmdbClient(HttpClient httpClient)
             response, cancellationToken);
     }
 
+    // Credits are a recommendation signal; normal movie details do not request them.
+    public async Task<TmdbRecommendationMovie?> LookupRecommendationMovieAsync(
+        int movieId, CancellationToken cancellationToken)
+    {
+        using var response = await httpClient.GetAsync(
+            $"{TmdbConstants.MOVIE_PATH}/{movieId}?append_to_response=credits", cancellationToken);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return null;
+
+        response.EnsureSuccessStatusCode();
+        return await ReadBodyAsync<TmdbRecommendationMovie>(response, cancellationToken);
+    }
+
     public async Task<TmdbTvDetails?> LookupTvAsync(
         int tvId,
         CancellationToken cancellationToken)

@@ -72,14 +72,17 @@ public sealed class MovieCandidateFilterService
             .Distinct()
             .ToArray();
 
-        var excludedIds = await _dbContext.UserMediaLogs
-            .AsNoTracking()
-            .Where(log => log.UserId == userId)
-            .Where(log => log.Media.Movie != null)
-            .Where(log => candidateIds.Contains(
-                log.Media.Movie!.TmdbMovieId))
-            .Select(log => log.Media.Movie!.TmdbMovieId)
-            .Distinct()
+        var knownMediaIds = _dbContext.UserMediaLogs
+            .Where(log => log.UserId == userId).Select(log => log.MediaId)
+            .Union(_dbContext.CollectionItems
+                .Where(item => item.Collection.UserId == userId).Select(item => item.MediaId))
+            .Union(_dbContext.Reviews
+                .Where(review => review.UserId == userId).Select(review => review.MediaId));
+
+        var excludedIds = await _dbContext.Movies
+            .Where(movie => candidateIds.Contains(movie.TmdbMovieId)
+                && knownMediaIds.Contains(movie.MediaId))
+            .Select(movie => movie.TmdbMovieId)
             .ToListAsync(cancellationToken);
 
         var excluded = excludedIds.ToHashSet();

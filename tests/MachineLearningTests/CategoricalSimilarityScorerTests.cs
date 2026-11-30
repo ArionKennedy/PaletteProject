@@ -20,6 +20,15 @@ public class CategoricalSimilarityScorerTests
 
     // Mathematical accuracy
 
+    [Theory]
+    [InlineData(float.MaxValue)]
+    [InlineData(float.Epsilon)]
+    public void ScoreNormalizedWeightsNearFloatLimitsKeepsDirection(float weight)
+    {
+        var preferences = CreatePreferences(("Action", weight), ("ACTION", weight), ("Drama", weight));
+        Assert.Equal(2f / MathF.Sqrt(5f), CategoricalSimilarityScorer.Score(preferences, ["Action"]), 6);
+    }
+
     // Verifies that identical single features produce a score of one.
     [Fact]
     public void ScoreIdenticalSingleFeatureReturnsOne()
