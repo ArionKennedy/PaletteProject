@@ -1,5 +1,8 @@
+import { MediaReview } from "./review";
+
 export type MediaType = 'movie' | 'tv' | 'book';
 export type MediaConsumptionLabel = 'Watched' | 'Read';
+export type MediaNonConsumptionLabel = 'Not Watched' | 'Not Read';
 
 export const MEDIA_CONSUMPTION_LABELS: Record<MediaType, MediaConsumptionLabel> = {
   movie: 'Watched',
@@ -7,8 +10,18 @@ export const MEDIA_CONSUMPTION_LABELS: Record<MediaType, MediaConsumptionLabel> 
   book: 'Read',
 };
 
+export const MEDIA_NON_CONSUMPTION_LABELS: Record<MediaType, MediaNonConsumptionLabel> = {
+  movie: 'Not Watched',
+  tv: 'Not Watched',
+  book: 'Not Read',
+};
+
 export function getMediaConsumptionLabel(mediaType: MediaType): MediaConsumptionLabel {
   return MEDIA_CONSUMPTION_LABELS[mediaType];
+}
+
+export function getMediaNonConsumptionLabel(mediaType: MediaType): MediaNonConsumptionLabel {
+  return MEDIA_NON_CONSUMPTION_LABELS[mediaType];
 }
 
 export const MEDIA_TYPE_LABELS: Record<MediaType, string> = {
@@ -30,6 +43,5 @@ export type MediaLookupResult = {
   posterUrl: string | null;
   description: string | null;
   savedAt?: string;
-  review?: string;
-  rating?: number;
+  review?: MediaReview;
 };

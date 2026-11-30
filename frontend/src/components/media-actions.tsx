@@ -1,0 +1,71 @@
+import { useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+
+import { ActionButton } from '@/components/action-button';
+import { LibraryAction } from '@/components/library-action';
+import { useTheme } from '@/hooks/use-theme';
+import { Spacing } from '@/lib/theme';
+import type { LibraryMediaType } from '@/types/library';
+
+type MediaActionsProps = {
+  type: LibraryMediaType;
+  externalId: string;
+  initialSaved?: boolean;
+  showRateButton: boolean;
+  loading: boolean;
+  onOpenEditor: () => void;
+};
+
+export function MediaActions({
+  type,
+  externalId,
+  initialSaved,
+  showRateButton,
+  loading,
+  onOpenEditor,
+}: MediaActionsProps) {
+  const theme = useTheme();
+  const [libraryError, setLibraryError] = useState<string | null>(null);
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.actionsRow}>
+        <LibraryAction
+          type={type}
+          externalId={externalId}
+          initialSaved={initialSaved}
+          onError={setLibraryError}
+        />
+        {showRateButton && (
+          <ActionButton
+            label="Rate title"
+            variant="outline"
+            backgroundColor={theme.control}
+            hoverBackgroundColor={theme.controlHover}
+            onPress={onOpenEditor}
+            disabled={loading}
+          />
+        )}
+        {loading && <ActivityIndicator size="small" color={theme.textSecondary} />}
+      </View>
+
+      {libraryError && (
+        <Text accessibilityRole="alert" style={{ color: theme.textSecondary }}>{libraryError}</Text>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    alignSelf: 'stretch',
+    gap: Spacing.two,
+  },
+  actionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexWrap: 'wrap',
+    gap: Spacing.two,
+  },
+});

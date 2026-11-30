@@ -93,8 +93,7 @@ public sealed class LibraryService(PaletteDbContext db, LookupService lookup)
                 item.PosterUrl,
                 type,
                 item.LoggedDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
-                review?.Body,
-                review?.Rating)
+                review is null ? null : new MediaReview(review.Body, review.Rating))
             {
                 Saved = true
             };

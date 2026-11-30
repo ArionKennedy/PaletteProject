@@ -1,26 +1,47 @@
 import { useCallback, useRef, useState } from 'react';
-import { Pressable, StyleSheet } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { Minus, Plus } from 'lucide-react-native';
 
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useTheme } from '@/hooks/use-theme';
 import { getLibraryMembership, setLibraryMembership } from '@/services/library';
 import type { LibraryMediaType } from '@/types/library';
+import {
+  getMediaConsumptionLabel,
+  getMediaNonConsumptionLabel,
+} from '@/types/mediaLookupResult';
 
 type LibraryActionProps = {
   type: LibraryMediaType;
   externalId: string;
   initialSaved?: boolean;
   onError: (message: string | null) => void;
+  onSavedChange?: (saved: boolean) => void;
 };
 
-export function LibraryAction({ type, externalId, initialSaved, onError }: LibraryActionProps) {
+export function LibraryAction({
+  type,
+  externalId,
+  initialSaved,
+  onError,
+  onSavedChange,
+}: LibraryActionProps) {
   const theme = useTheme();
   const [saved, setSaved] = useState(initialSaved);
   const [saving, setSaving] = useState(false);
+  const [hovered, setHovered] = useState(false);
   const didFocus = useRef(false);
   const mutationVersion = useRef(0);
   const pending = useRef(false);
+
+  const consumedOption = { value: 'saved', label: getMediaConsumptionLabel(type) };
+  const notConsumedOption = { value: 'not-saved', label: getMediaNonConsumptionLabel(type) };
+  const selectedOption = saved ? consumedOption : notConsumedOption;
 
   useFocusEffect(useCallback(() => {
     if (!didFocus.current && initialSaved !== undefined) {
@@ -28,7 +49,7 @@ export function LibraryAction({ type, externalId, initialSaved, onError }: Libra
       return;
     }
 
-    // Keep the existing icon visible if a retained screen regains focus.
+    // Keep the existing selection visible if a retained screen regains focus.
     didFocus.current = true;
     let active = true;
     const version = mutationVersion.current;
@@ -38,6 +59,7 @@ export function LibraryAction({ type, externalId, initialSaved, onError }: Libra
         .then(result => {
           if (canApply()) {
             setSaved(result.saved);
+            onSavedChange?.(result.saved);
             onError(null);
           }
         })
@@ -48,20 +70,23 @@ export function LibraryAction({ type, externalId, initialSaved, onError }: Libra
         });
     }
     return () => { active = false; };
-  }, [externalId, initialSaved, onError, type]));
+  }, [externalId, initialSaved, onError, onSavedChange, type]));
 
-  async function toggle() {
-    if (saved === undefined || pending.current) return;
+  async function updateSaved(nextSaved: boolean) {
+    if (saved === undefined || pending.current || nextSaved === saved) return;
     pending.current = true;
     mutationVersion.current += 1;
     setSaving(true);
-    setSaved(!saved);
+    setSaved(nextSaved);
+    onSavedChange?.(nextSaved);
     onError(null);
     try {
-      const result = await setLibraryMembership(type, externalId, !saved);
+      const result = await setLibraryMembership(type, externalId, nextSaved);
       setSaved(result.saved);
+      onSavedChange?.(result.saved);
     } catch (problem) {
       setSaved(saved);
+      onSavedChange?.(saved);
       onError(problem instanceof Error ? problem.message : 'Could not update your library.');
     } finally {
       pending.current = false;
@@ -70,21 +95,42 @@ export function LibraryAction({ type, externalId, initialSaved, onError }: Libra
   }
 
   if (saved === undefined) return null;
-  const ActionIcon = saved ? Minus : Plus;
+
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={saved ? 'Remove from My Library' : 'Add to My Library'}
-      accessibilityState={{ busy: saving, disabled: saving }}
-      disabled={saving}
-      onPress={toggle}
-      style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
-      <ActionIcon size={28} strokeWidth={3} color={theme.text} />
-    </Pressable>
+    <Select
+      value={selectedOption}
+      onValueChange={option => {
+        if (option) void updateSaved(option.value === 'saved');
+      }}
+      disabled={saving}>
+      <SelectTrigger
+        className="focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0"
+        onHoverIn={() => setHovered(true)}
+        onHoverOut={() => setHovered(false)}
+        style={{
+          borderWidth: 1,
+          borderColor: theme.border,
+          backgroundColor: hovered ? theme.controlHover : theme.control,
+        }}>
+        <SelectValue style={{ color: theme.text }} placeholder={consumedOption.label} />
+      </SelectTrigger>
+      <SelectContent style={{ backgroundColor: theme.control, borderColor: theme.border }}>
+        <LibrarySelectItem value={consumedOption.value} label={consumedOption.label} />
+        <LibrarySelectItem value={notConsumedOption.value} label={notConsumedOption.label} />
+      </SelectContent>
+    </Select>
   );
 }
 
-const styles = StyleSheet.create({
-  button: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  pressed: { opacity: 0.55 },
-});
+function LibrarySelectItem({ value, label }: { value: string; label: string }) {
+  const theme = useTheme();
+
+  return (
+    <SelectItem
+      value={value}
+      label={label}
+      className="data-[highlighted]:bg-[#2E3135] hover:bg-[#2E3135] focus:bg-[#2E3135] active:bg-[#2E3135]"
+      textStyle={{ color: theme.text }}
+    />
+  );
+}

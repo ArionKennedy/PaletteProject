@@ -1,8 +1,8 @@
 import { useCallback, useRef, useState } from 'react';
-import { Link, Stack, useFocusEffect } from 'expo-router';
+import { Link, Stack, useFocusEffect, useRouter } from 'expo-router';
 import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { mediaLogCard as MediaLogCard } from '@/components/media-log-card';
+import { MediaLogCard } from '@/components/media-log-card';
 import { Button } from '@/components/ui/button';
 import { WEB_TAB_BAR_OFFSET } from '@/constants/moviesConstants';
 import { useTheme } from '@/hooks/use-theme';
@@ -12,6 +12,7 @@ import type { LibraryMediaType, LibraryPage } from '@/types/library';
 
 export function LibraryList({ type, title }: { type: LibraryMediaType; title: string }) {
   const theme = useTheme();
+  const router = useRouter();
   const [result, setResult] = useState<LibraryPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -42,11 +43,14 @@ export function LibraryList({ type, title }: { type: LibraryMediaType; title: st
     return () => { version.current += 1; };
   }, [load]));
 
+  const items = result?.items ?? [];
+  const data = items;
+
   return (
     <>
       <Stack.Screen options={{ title }} />
       <FlatList
-        data={result?.items}
+        data={data}
         keyExtractor={item => item.externalId}
         style={styles.list}
         contentContainerStyle={styles.content}
@@ -66,12 +70,15 @@ export function LibraryList({ type, title }: { type: LibraryMediaType; title: st
           </View>
         }
         renderItem={({ item }) => (
-          <Link href={{ pathname: '/my-library/[type]/[id]', params: { type, id: item.externalId } }} asChild>
-            <Pressable accessibilityLabel={`Open details for ${item.title}`}
-              style={({ pressed }) => pressed && styles.pressed}>
-              <MediaLogCard item={item} />
-            </Pressable>
-          </Link>
+          <MediaLogCard
+            item={item}
+            onOpen={() =>
+              router.push({
+                pathname: '/my-library/[type]/[id]',
+                params: { type, id: item.externalId },
+              })
+            }
+          />
         )}
         ListEmptyComponent={loading ? <ActivityIndicator accessibilityLabel="Loading list" color={theme.text} />
           : !error ? <Text style={{ color: theme.textSecondary }}>Nothing saved in this list yet.</Text> : undefined}
@@ -97,5 +104,4 @@ const styles = StyleSheet.create({
   webHeader: { gap: Spacing.two },
   backText: { fontSize: 14 },
   title: { fontSize: 28, fontWeight: '700' },
-  pressed: { opacity: 0.7 },
 });
