@@ -35,7 +35,7 @@ export function MediaLogCard({ item, onOpen }: MediaLogProps) {
             isWeb ? styles.webDetails : styles.mobileDetails,
             pressed && styles.pressed,
           ]}>
-          <View style={styles.media}>
+          <View style={[styles.media, isWeb ? styles.webMedia : undefined]}>
             {item.posterUrl ? (
             <Image
               source={{ uri: item.posterUrl }}
