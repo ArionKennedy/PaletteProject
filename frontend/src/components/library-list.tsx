@@ -62,7 +62,7 @@ export function LibraryList({ type, title }: { type: LibraryMediaType; title: st
               <View style={styles.webHeader}>
                 <Link href="/my-library" asChild>
                   <Pressable accessibilityRole="link">
-                    <Text style={[styles.backText, { color: theme.textSecondary, textDecorationLine: 'underline' }]}>Back to My Library</Text>
+                    <Text style={[styles.backText, { color: theme.textSecondary, textDecorationLine: 'underline' }]}>Back</Text>
                   </Pressable>
                 </Link>
                 <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>{title}</Text>
