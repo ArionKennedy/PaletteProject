@@ -22,15 +22,15 @@ public static class LibraryEndpoints
 
         library.MapGet("/{type}/{externalId}", (string type, string externalId, PaletteDbContext db,
             UserService users, LibraryService service, CancellationToken ct) =>
-            ForCurrentUser(db, users, async id => Results.Ok(await service.GetMembership(id, type, externalId, ct)), ct));
+            ForCurrentUser(db, users, async id => Results.Ok(await service.GetSavedStatus(id, type, externalId, ct)), ct));
 
         library.MapPut("/{type}/{externalId}", (string type, string externalId, PaletteDbContext db,
             UserService users, LibraryService service, CancellationToken ct) =>
-            ForCurrentUser(db, users, async id => Results.Ok(await service.SetMembership(id, type, externalId, true, ct)), ct));
+            ForCurrentUser(db, users, async id => Results.Ok(await service.SetSavedStatus(id, type, externalId, true, ct)), ct));
 
         library.MapDelete("/{type}/{externalId}", (string type, string externalId, PaletteDbContext db,
             UserService users, LibraryService service, CancellationToken ct) =>
-            ForCurrentUser(db, users, async id => Results.Ok(await service.SetMembership(id, type, externalId, false, ct)), ct));
+            ForCurrentUser(db, users, async id => Results.Ok(await service.SetSavedStatus(id, type, externalId, false, ct)), ct));
     }
 
     private static async Task<IResult> ForCurrentUser(PaletteDbContext db, UserService users,

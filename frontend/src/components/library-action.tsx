@@ -3,8 +3,9 @@ import { Pressable, StyleSheet } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Minus, Plus } from 'lucide-react-native';
 
+import { LIBRARY_MESSAGES } from '@/constants/logging';
 import { useTheme } from '@/hooks/use-theme';
-import { getLibraryMembership, setLibraryMembership } from '@/services/library';
+import { getLibrarySavedStatus, setLibrarySavedStatus } from '@/services/library';
 import type { LibraryMediaType } from '@/types/library';
 
 type LibraryActionProps = {
@@ -34,7 +35,7 @@ export function LibraryAction({ type, externalId, initialSaved, onError }: Libra
     const version = mutationVersion.current;
     const canApply = () => active && !pending.current && version === mutationVersion.current;
     if (!pending.current) {
-      void getLibraryMembership(type, externalId)
+      void getLibrarySavedStatus(type, externalId)
         .then(result => {
           if (canApply()) {
             setSaved(result.saved);
@@ -43,7 +44,7 @@ export function LibraryAction({ type, externalId, initialSaved, onError }: Libra
         })
         .catch((problem: unknown) => {
           if (canApply() && initialSaved === undefined) {
-            onError(problem instanceof Error ? problem.message : 'Could not check your library.');
+            onError(problem instanceof Error ? problem.message : LIBRARY_MESSAGES.savedStatusCheckFailed);
           }
         });
     }
@@ -58,11 +59,11 @@ export function LibraryAction({ type, externalId, initialSaved, onError }: Libra
     setSaved(!saved);
     onError(null);
     try {
-      const result = await setLibraryMembership(type, externalId, !saved);
+      const result = await setLibrarySavedStatus(type, externalId, !saved);
       setSaved(result.saved);
     } catch (problem) {
       setSaved(saved);
-      onError(problem instanceof Error ? problem.message : 'Could not update your library.');
+      onError(problem instanceof Error ? problem.message : LIBRARY_MESSAGES.updateFailed);
     } finally {
       pending.current = false;
       setSaving(false);

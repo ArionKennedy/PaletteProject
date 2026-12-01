@@ -108,7 +108,7 @@ public sealed class LibraryTests : IAsyncLifetime
         var path = $"/api/me/library/{type}/{inputId}";
         using var anonymous = factory.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PutAsync(path, null)).StatusCode);
-        Assert.False((await first.Client.GetFromJsonAsync<LibraryMembership>(path))!.Saved);
+        Assert.False((await first.Client.GetFromJsonAsync<LibrarySavedStatus>(path))!.Saved);
 
         using var unsaved = await ReadDetails(first, type, inputId);
         Assert.False(unsaved.RootElement.GetProperty("saved").GetBoolean());
@@ -119,7 +119,7 @@ public sealed class LibraryTests : IAsyncLifetime
         {
             using var ownedResponse = response;
             response.EnsureSuccessStatusCode();
-            Assert.True((await response.Content.ReadFromJsonAsync<LibraryMembership>())!.Saved);
+            Assert.True((await response.Content.ReadFromJsonAsync<LibrarySavedStatus>())!.Saved);
         }
 
         using var scope = factory.Services.CreateScope();
@@ -140,7 +140,7 @@ public sealed class LibraryTests : IAsyncLifetime
         var item = Assert.Single(result!.Items);
         Assert.Equal(type, item.MediaType);
         Assert.Equal(externalId, item.ExternalId);
-        Assert.True((await first.Client.GetFromJsonAsync<LibraryMembership>($"/api/me/library/{type}/{externalId}"))!.Saved);
+        Assert.True((await first.Client.GetFromJsonAsync<LibrarySavedStatus>($"/api/me/library/{type}/{externalId}"))!.Saved);
 
         using var details = await ReadDetails(first, type, externalId);
         Assert.True(details.RootElement.GetProperty("saved").GetBoolean());
@@ -170,15 +170,14 @@ public sealed class LibraryTests : IAsyncLifetime
         {
             using var removal = await first.Client.DeleteAsync(path);
             removal.EnsureSuccessStatusCode();
-            Assert.False((await removal.Content.ReadFromJsonAsync<LibraryMembership>())!.Saved);
+            Assert.False((await removal.Content.ReadFromJsonAsync<LibrarySavedStatus>())!.Saved);
         }
 
-        Assert.False((await first.Client.GetFromJsonAsync<LibraryMembership>(path))!.Saved);
+        Assert.False((await first.Client.GetFromJsonAsync<LibrarySavedStatus>(path))!.Saved);
         Assert.Empty((await first.Client.GetFromJsonAsync<LibraryPage>($"/api/me/library/{type}"))!.Items);
         var afterRemoval = await first.Client.GetFromJsonAsync<LibraryPreviews>("/api/me/library/previews");
         Assert.Empty(afterRemoval!.Movie.Concat(afterRemoval.Tv).Concat(afterRemoval.Book).Concat(afterRemoval.Game));
-
-        Assert.True((await second.Client.GetFromJsonAsync<LibraryMembership>(path))!.Saved);
+        Assert.True((await second.Client.GetFromJsonAsync<LibrarySavedStatus>(path))!.Saved);
         using var firstDetails = await ReadDetails(first, type, externalId);
         using var secondDetails = await ReadDetails(second, type, externalId);
         Assert.False(firstDetails.RootElement.GetProperty("saved").GetBoolean());
@@ -248,7 +247,7 @@ public sealed class LibraryTests : IAsyncLifetime
         using var response = await viewer.Client.PutAsync($"/api/me/library/book/{externalId}", null);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.True((await response.Content.ReadFromJsonAsync<LibraryMembership>())!.Saved);
+        Assert.True((await response.Content.ReadFromJsonAsync<LibrarySavedStatus>())!.Saved);
         Assert.Equal(1, providerFailures);
         Assert.Single(await db.UserMediaLogs.Where(log =>
             log.MediaId == mediaId && log.User.ClerkId == viewer.UserId).ToListAsync());
@@ -267,7 +266,7 @@ public sealed class LibraryTests : IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<PaletteDbContext>();
         var userId = await db.Users.Where(user => user.ClerkId == viewer.UserId)
             .Select(user => user.UserId).SingleAsync();
-        var newest = new DateOnly(2026, 11, 19);
+        var newest = new DateTime(2026, 11, 19, 0, 0, 0, DateTimeKind.Utc);
         for (var i = 0; i < 13; i++)
         {
             var mediaId = Guid.NewGuid();
@@ -284,7 +283,7 @@ public sealed class LibraryTests : IAsyncLifetime
             {
                 UserId = userId,
                 MediaId = mediaId,
-                LoggedDate = newest.AddDays(-i)
+                LoggedAt = newest.AddDays(-i)
             });
         }
         await db.SaveChangesAsync();
@@ -298,6 +297,52 @@ public sealed class LibraryTests : IAsyncLifetime
         Assert.Equal("Preview book 0", previews.Book[0].Title);
         Assert.Empty(previews.Movie);
         Assert.Empty(previews.Tv);
+    }
+
+    [Fact]
+    public async Task LibraryListAndPreviewsOrderSameDayLogsByTime()
+    {
+        using var viewer = await NewUserClient();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PaletteDbContext>();
+        var userId = await db.Users.Where(user => user.ClerkId == viewer.UserId)
+            .Select(user => user.UserId).SingleAsync();
+        var morning = new DateTime(2026, 11, 19, 9, 0, 0, DateTimeKind.Utc);
+        var evening = morning.AddHours(8);
+
+        // If the time is ignored, the MediaId tie-breaker puts the morning book first.
+        var bookIds = new[] { Guid.NewGuid(), Guid.NewGuid() }.Order().ToArray();
+        var morningBook = $"same-day-{bookIds[0]:N}";
+        var eveningBook = $"same-day-{bookIds[1]:N}";
+        foreach (var (mediaId, externalId, loggedAt) in new[]
+        {
+            (bookIds[0], morningBook, morning),
+            (bookIds[1], eveningBook, evening),
+        })
+        {
+            mediaIds.Add(mediaId);
+            db.Media.Add(new Media
+            {
+                MediaId = mediaId,
+                Title = externalId,
+                MediaType = MediaType.Book,
+                Book = new Book { GoogleBooksId = externalId }
+            });
+            db.UserMediaLogs.Add(new UserMediaLog
+            {
+                UserId = userId,
+                MediaId = mediaId,
+                LoggedAt = loggedAt
+            });
+        }
+        await db.SaveChangesAsync();
+
+        var list = await viewer.Client.GetFromJsonAsync<LibraryPage>("/api/me/library/book");
+        var previews = await viewer.Client.GetFromJsonAsync<LibraryPreviews>("/api/me/library/previews");
+
+        var expected = new[] { eveningBook, morningBook };
+        Assert.Equal(expected, list!.Items.Select(item => item.ExternalId).ToArray());
+        Assert.Equal(expected, previews!.Book.Select(item => item.ExternalId).ToArray());
     }
 
     private async Task<Guid> SeedExistingBook(PaletteDbContext db, string externalId, string? posterUrl)

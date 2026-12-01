@@ -17,7 +17,7 @@ Use `movie`, `tv`, `book` or `game` for `{type}`. The item ID is the provider's 
 - `GET /api/me/library/{type}?page=1` returns `items`, `page`, and `hasMore` with up to 50 items per page. Each item uses the search result shape, including `externalId` and `posterUrl`.
 - `GET /api/me/library/{type}/{externalId}` returns `{ "saved": true }` or `{ "saved": false }`.
 - `GET /api/lookup/{type}/{externalId}?includeLibrary=true` includes the current user’s saved state with the media details.
-- `PUT` and `DELETE` on the same item route add and remove membership and return the resulting state. Repeating either request is safe.
+- On the same item route, `PUT` saves the item and `DELETE` removes it from the library. Both return whether the item is saved. Repeating either request is safe.
 
 ## Authentication
 

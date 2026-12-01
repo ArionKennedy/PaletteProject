@@ -9,6 +9,7 @@ import { ChevronRight, RefreshCw } from 'lucide-react-native';
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { PageHeader } from '@/components/page-header';
+import { LIBRARY_MESSAGES } from '@/constants/logging';
 import { MEDIA_TAB_ICONS } from '@/constants/media-tab-icons';
 import { POSTER_ASPECT_RATIO, WEB_TAB_BAR_OFFSET } from '@/constants/moviesConstants';
 import { useTheme } from '@/hooks/use-theme';
@@ -41,7 +42,7 @@ function LibraryOverview() {
       const result = await getLibraryPreviews();
       if (request === version.current) setPreviews(result);
     } catch (problem) {
-      if (request === version.current) setError(problem instanceof Error ? problem.message : 'Could not load your library.');
+      if (request === version.current) setError(problem instanceof Error ? problem.message : LIBRARY_MESSAGES.loadFailed);
     } finally {
       if (request === version.current) setLoading(false);
     }
@@ -80,7 +81,7 @@ function LibraryOverview() {
           </Pressable>
         } />
         {error && <Text accessibilityRole="alert" style={[styles.message, { color: theme.textSecondary }]}>{error}</Text>}
-        {loading && !previews && <ActivityIndicator accessibilityLabel="Loading library" color={theme.text} />}
+        {loading && !previews && <ActivityIndicator accessibilityLabel={LIBRARY_MESSAGES.loadingLibrary} color={theme.text} />}
         {LIBRARY_CATEGORIES.map(({ type, label }) => {
           const items = previews?.[type];
           const icon = MEDIA_TAB_ICONS[type];
@@ -99,7 +100,7 @@ function LibraryOverview() {
                 </TouchableOpacity>
               </Link>
               {items?.length === 0 && (
-                <Text style={[styles.message, { color: theme.textSecondary }]}>Nothing saved yet.</Text>
+                <Text style={[styles.message, { color: theme.textSecondary }]}>{LIBRARY_MESSAGES.emptyCategory}</Text>
               )}
               {items && items.length > 0 && (
                 <ScrollView
