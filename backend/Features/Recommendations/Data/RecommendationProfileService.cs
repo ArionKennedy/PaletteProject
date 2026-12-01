@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using Palette.Api.MachineLearning.ContentBased;
 using Palette.Api.MachineLearning.ImplicitFeedback;
 
@@ -33,7 +31,7 @@ public sealed class RecommendationProfileService
                 return details is null
                     ? null
                     : RecommendationContentMapper.Movie(
-                        CreateCandidateId($"tmdb:movie:{id}"),
+                        RecommendationCandidateId.Movie(id),
                         details);
             },
             cancellationToken);
@@ -54,7 +52,7 @@ public sealed class RecommendationProfileService
                 return details is null
                     ? null
                     : RecommendationContentMapper.Tv(
-                        CreateCandidateId($"tmdb:tv:{id}"),
+                        RecommendationCandidateId.Tv(id),
                         details);
             },
             cancellationToken);
@@ -75,7 +73,7 @@ public sealed class RecommendationProfileService
                 return details is null
                     ? null
                     : RecommendationContentMapper.Book(
-                        CreateCandidateId($"googlebooks:book:{id}"),
+                        RecommendationCandidateId.Book(id),
                         details);
             },
             cancellationToken);
@@ -144,13 +142,5 @@ public sealed class RecommendationProfileService
 
         return UserProfileBuilder.Build(
             userId, weightedInteractions);
-    }
-
-    private static Guid CreateCandidateId(string identifier)
-    {
-        var bytes = SHA256.HashData(
-            Encoding.UTF8.GetBytes(identifier));
-
-        return new Guid(bytes.AsSpan(0, 16));
     }
 }

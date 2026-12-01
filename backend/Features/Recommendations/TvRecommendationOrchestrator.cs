@@ -1,12 +1,9 @@
-using System.Security.Cryptography;
-using System.Text;
 using Backend.Constants;
 using Backend.Providers;
 using Backend.Features.Recommendations.Data;
 using Backend.Features.Recommendations.Discovery;
 using Backend.Providers.Tmdb;
 using Palette.Api.MachineLearning.ContentBased;
-using Palette.Api.MachineLearning.Hybrid;
 
 namespace Backend.Features.Recommendations;
 
@@ -51,11 +48,7 @@ public sealed class TvRecommendationOrchestrator
         int limit = 20,
         CancellationToken cancellationToken = default)
     {
-        if (userId == Guid.Empty)
-            throw new ArgumentException("Invalid user ID.", nameof(userId));
-
-        if (limit < 1 || limit > 50)
-            throw new ArgumentOutOfRangeException(nameof(limit));
+        RecommendationRankingService.ValidateRequest(userId, limit);
 
         var profile = await _profiles.BuildTvProfileAsync(
             userId, cancellationToken);
@@ -93,7 +86,6 @@ public sealed class TvRecommendationOrchestrator
             selected.Select(tv => tv.Id).ToArray(),
             cancellationToken);
 
-        // Determine whether detailed content metadata is needed.
         var needsDetails =
             preferredGenres.Length > 0 ||
             profile.PreferredNumberOfSeasons.HasValue ||
@@ -101,81 +93,69 @@ public sealed class TvRecommendationOrchestrator
             profile.DirectorPreferences.Values.Any(weight => weight > 0) ||
             profile.StudioPreferences.Values.Any(weight => weight > 0);
 
-        var candidates = new List<RecommendationCandidate>();
-        var candidateLookup = new Dictionary<Guid, TmdbTvSummary>();
-        var detailsLookup = new Dictionary<int, TmdbRecommendationTv?>();
+        var detailsLookup =
+            new Dictionary<int, TmdbRecommendationTv?>();
 
-        foreach (var tv in selected)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var summaryRating =
-                RecommendationRankingService.ConvertTmdbRating(
-                    tv.VoteAverage);
-
-            var hasSummaryRatings =
-                tv.VoteCount > 0 && summaryRating.HasValue;
-
-            // Only retrieve details when necessary.
-            var details = needsDetails || !hasSummaryRatings
-                ? await _metadata.GetTvDetailsAsync(
-                    tv.Id, cancellationToken)
-                : null;
-
-            detailsLookup[tv.Id] = details;
-
-            var features = needsDetails && details is not null
-                ? ToFeatures(tv.Id, details)
-                : new MediaFeatures(
-                    CreateCandidateId(tv.Id),
-                    "tv", [], [], [], [], []);
-
-            // Prefer detailed ratings, falling back to summary ratings.
-            var count = details?.VoteCount ?? 0;
-            var rating = RecommendationRankingService.ConvertTmdbRating(
-                details?.VoteAverage);
-
-            if (count <= 0 || rating is null)
+        return await RecommendationRankingService.RankCandidatesAsync(
+            profile,
+            selected,
+            async (tv, token) =>
             {
-                count = tv.VoteCount;
-                rating = summaryRating;
-            }
+                var summaryRating =
+                    RecommendationRankingService.ConvertTmdbRating(
+                        tv.VoteAverage);
 
-            localReviews.TryGetValue(tv.Id, out var local);
+                var hasSummaryRatings =
+                    tv.VoteCount > 0 && summaryRating.HasValue;
 
-            candidates.Add(
-                RecommendationRankingService.CreateCandidate(
+                var details = needsDetails || !hasSummaryRatings
+                    ? await _metadata.GetTvDetailsAsync(tv.Id, token)
+                    : null;
+
+                detailsLookup[tv.Id] = details;
+
+                var candidateId = RecommendationCandidateId.Tv(tv.Id);
+
+                var features = needsDetails && details is not null
+                    ? RecommendationContentMapper.Tv(candidateId, details)
+                    : new MediaFeatures(
+                        candidateId, "tv", [], [], [], [], []);
+
+                var count = details?.VoteCount ?? 0;
+                var rating = RecommendationRankingService.ConvertTmdbRating(
+                    details?.VoteAverage);
+
+                if (count <= 0 || rating is null)
+                {
+                    count = tv.VoteCount;
+                    rating = summaryRating;
+                }
+
+                localReviews.TryGetValue(tv.Id, out var local);
+
+                return RecommendationRankingService.CreateCandidate(
                     features,
                     local.Count,
                     local.RatingSum,
                     count,
-                    rating));
+                    rating);
+            },
+            (tv, result) =>
+            {
+                detailsLookup.TryGetValue(tv.Id, out var details);
 
-            candidateLookup.Add(features.MediaId, tv);
-        }
-
-        var context = RecommendationRankingService.CreateContext(
-            profile, candidates);
-
-        var ranked = RecommendationRankingService.Rank(
-            context, candidates, limit);
-
-        return ranked.Select(result =>
-        {
-            var tv = candidateLookup[result.MediaId];
-
-            detailsLookup.TryGetValue(tv.Id, out var details);
-
-            return new RecommendedTv(
-                TmdbTvId: tv.Id,
-                Title: details?.Name ?? tv.Name ?? "Unknown title",
-                PosterPath: details?.PosterPath ?? tv.PosterPath,
-                FirstAirDate: details?.FirstAirDate ?? tv.FirstAirDate,
-                FinalScore: result.FinalScore,
-                ContentScore: result.ContentScore,
-                PopularityScore: result.PopularityScore,
-                RatingQualityScore: result.RatingQualityScore);
-        }).ToArray();
+                return new RecommendedTv(
+                    TmdbTvId: tv.Id,
+                    Title: details?.Name ?? tv.Name ?? "Unknown title",
+                    PosterPath: details?.PosterPath ?? tv.PosterPath,
+                    FirstAirDate: details?.FirstAirDate ?? tv.FirstAirDate,
+                    FinalScore: result.FinalScore,
+                    ContentScore: result.ContentScore,
+                    PopularityScore: result.PopularityScore,
+                    RatingQualityScore: result.RatingQualityScore);
+            },
+            limit,
+            cancellationToken);
     }
 
     private async Task<IReadOnlyList<TmdbTvSummary>>
@@ -208,21 +188,5 @@ public sealed class TvRecommendationOrchestrator
 
         return await _filter.FilterInteractedAsync(
             userId, results.Values, cancellationToken);
-    }
-
-    private static MediaFeatures ToFeatures(
-        int tvId,
-        TmdbRecommendationTv details)
-    {
-        return RecommendationContentMapper.Tv(
-            CreateCandidateId(tvId), details);
-    }
-
-    private static Guid CreateCandidateId(int tmdbId)
-    {
-        var bytes = SHA256.HashData(
-            Encoding.UTF8.GetBytes($"tmdb:tv:{tmdbId}"));
-
-        return new Guid(bytes.AsSpan(0, 16));
     }
 }

@@ -1,12 +1,9 @@
-using System.Security.Cryptography;
-using System.Text;
+
 using Backend.Constants;
 using Backend.Providers;
 using Backend.Providers.GoogleBooks;
 using Backend.Features.Recommendations.Data;
 using Backend.Features.Recommendations.Discovery;
-using Palette.Api.MachineLearning.ContentBased;
-using Palette.Api.MachineLearning.Hybrid;
 
 namespace Backend.Features.Recommendations;
 
@@ -45,11 +42,7 @@ public sealed class BookRecommendationOrchestrator
         int limit = 20,
         CancellationToken cancellationToken = default)
     {
-        if (userId == Guid.Empty)
-            throw new ArgumentException("Invalid user ID.", nameof(userId));
-
-        if (limit < 1 || limit > 50)
-            throw new ArgumentOutOfRangeException(nameof(limit));
+        RecommendationRankingService.ValidateRequest(userId, limit);
 
         var profile = await _profiles.BuildBookProfileAsync(
             userId, cancellationToken);
@@ -73,7 +66,6 @@ public sealed class BookRecommendationOrchestrator
                 userId, discovered, cancellationToken);
         }
 
-        // Supplement insufficient personalized candidates.
         if (selected.Count < limit)
         {
             var general = await GetGeneralCandidatesAsync(
@@ -92,54 +84,43 @@ public sealed class BookRecommendationOrchestrator
             selected.Select(book => book.Id).ToArray(),
             cancellationToken);
 
-        var candidates = new List<RecommendationCandidate>(selected.Count);
-        var candidateLookup = new Dictionary<Guid, GoogleBooksVolume>();
+        return await RecommendationRankingService.RankCandidatesAsync(
+            profile,
+            selected,
+            (book, token) =>
+            {
+                var candidateId = RecommendationCandidateId.Book(book.Id);
 
-        foreach (var book in selected)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
+                var features = RecommendationContentMapper.Book(
+                    candidateId, book);
 
-            // Discovery already provides book content metadata.
-            var features = ToFeatures(book);
-            var info = book.VolumeInfo;
+                var info = book.VolumeInfo;
 
-            var externalRating = ValidateBookRating(info.AverageRating);
-            var externalCount = Math.Max(0, info.RatingsCount ?? 0);
+                var externalRating = ValidateBookRating(info.AverageRating);
+                var externalCount = Math.Max(0, info.RatingsCount ?? 0);
 
-            localReviews.TryGetValue(book.Id, out var local);
+                localReviews.TryGetValue(book.Id, out var local);
 
-            candidates.Add(
-                RecommendationRankingService.CreateCandidate(
+                var candidate = RecommendationRankingService.CreateCandidate(
                     features,
                     local.Count,
                     local.RatingSum,
                     externalCount,
-                    externalRating));
+                    externalRating);
 
-            candidateLookup.Add(features.MediaId, book);
-        }
-
-        var context = RecommendationRankingService.CreateContext(
-            profile, candidates);
-
-        var ranked = RecommendationRankingService.Rank(
-            context, candidates, limit);
-
-        return ranked.Select(result =>
-        {
-            var book = candidateLookup[result.MediaId];
-            var info = book.VolumeInfo;
-
-            return new RecommendedBook(
+                return Task.FromResult(candidate);
+            },
+            (book, result) => new RecommendedBook(
                 GoogleBooksId: book.Id,
-                Title: info.Title,
+                Title: book.VolumeInfo.Title,
                 PosterUrl: GetPosterUrl(book),
-                PublishedDate: info.PublishedDate,
+                PublishedDate: book.VolumeInfo.PublishedDate,
                 FinalScore: result.FinalScore,
                 ContentScore: result.ContentScore,
                 PopularityScore: result.PopularityScore,
-                RatingQualityScore: result.RatingQualityScore);
-        }).ToArray();
+                RatingQualityScore: result.RatingQualityScore),
+            limit,
+            cancellationToken);
     }
 
     private async Task<IReadOnlyList<GoogleBooksVolume>>
@@ -154,12 +135,6 @@ public sealed class BookRecommendationOrchestrator
 
         return await _filter.FilterInteractedAsync(
             userId, discovered, cancellationToken);
-    }
-
-    private static MediaFeatures ToFeatures(GoogleBooksVolume book)
-    {
-        return RecommendationContentMapper.Book(
-            CreateCandidateId(book.Id), book);
     }
 
     private static float? ValidateBookRating(float? rating)
@@ -186,17 +161,8 @@ public sealed class BookRecommendationOrchestrator
         if (string.IsNullOrWhiteSpace(url))
             return null;
 
-        // Avoid mixed-content issues in the web application.
         return url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
             ? "https://" + url[7..]
             : url;
-    }
-
-    private static Guid CreateCandidateId(string googleBooksId)
-    {
-        var bytes = SHA256.HashData(
-            Encoding.UTF8.GetBytes($"googlebooks:book:{googleBooksId}"));
-
-        return new Guid(bytes.AsSpan(0, 16));
     }
 }

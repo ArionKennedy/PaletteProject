@@ -6,8 +6,62 @@ namespace Backend.Features.Recommendations.Data;
 
 public static class RecommendationRankingService
 {
-    // Converts TMDB ratings from 0-10 to the 1-5 scale
-    // expected by the recommendation engine.
+    public static void ValidateRequest(Guid userId, int limit)
+    {
+        if (userId == Guid.Empty)
+            throw new ArgumentException("Invalid user ID.", nameof(userId));
+
+        if (limit < 1 || limit > 50)
+            throw new ArgumentOutOfRangeException(nameof(limit));
+    }
+
+    public static async Task<IReadOnlyList<TResult>>
+        RankCandidatesAsync<TSource, TResult>(
+            UserPreferenceProfile profile,
+            IReadOnlyList<TSource> sources,
+            Func<TSource, CancellationToken, Task<RecommendationCandidate>>
+                buildCandidate,
+            Func<TSource, RecommendationResult, TResult> mapResult,
+            int limit,
+            CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(sources);
+        ArgumentNullException.ThrowIfNull(buildCandidate);
+        ArgumentNullException.ThrowIfNull(mapResult);
+
+        if (limit < 1 || limit > 50)
+            throw new ArgumentOutOfRangeException(nameof(limit));
+
+        if (sources.Count == 0)
+            return [];
+
+        var candidates =
+            new List<RecommendationCandidate>(sources.Count);
+
+        var lookup =
+            new Dictionary<Guid, TSource>(sources.Count);
+
+        foreach (var source in sources)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var candidate = await buildCandidate(
+                source, cancellationToken);
+
+            candidates.Add(candidate);
+            lookup.Add(candidate.Media.MediaId, source);
+        }
+
+        var context = CreateContext(profile, candidates);
+        var ranked = Rank(context, candidates, limit);
+
+        return ranked.Select(result =>
+            mapResult(lookup[result.MediaId], result))
+            .ToArray();
+    }
+
+    // Converts TMDB ratings from 0-10 to the 1-5 scale.
     public static float? ConvertTmdbRating(float? rating)
     {
         if (!rating.HasValue ||
@@ -18,13 +72,10 @@ public static class RecommendationRankingService
             return null;
         }
 
-        return Math.Max(
-            1f,
-            rating.Value / 2f);
+        return Math.Max(1f, rating.Value / 2f);
     }
 
-    // Combines local Palette reviews with external provider
-    // ratings to construct a recommendation candidate.
+    // Combines local and external review statistics.
     public static RecommendationCandidate CreateCandidate(
         MediaFeatures features,
         int localReviewCount,
@@ -54,7 +105,6 @@ public static class RecommendationRankingService
                 : (float)(ratingSum / totalCount));
     }
 
-    // Retrieves the largest review count in the candidate set.
     public static int GetMaxReviewCount(
         IReadOnlyList<RecommendationCandidate> candidates)
     {
@@ -62,11 +112,9 @@ public static class RecommendationRankingService
 
         return candidates.Count == 0
             ? 0
-            : candidates.Max(
-                candidate => candidate.ReviewCount);
+            : candidates.Max(candidate => candidate.ReviewCount);
     }
 
-    // Calculates the weighted average rating across candidates.
     public static float GetGlobalAverageRating(
         IReadOnlyList<RecommendationCandidate> candidates)
     {
@@ -80,9 +128,7 @@ public static class RecommendationRankingService
 
         // Neutral prior when no rating information exists.
         if (ratedCandidates.Length == 0)
-        {
             return 3f;
-        }
 
         double totalVotes = ratedCandidates.Sum(
             candidate => (double)candidate.ReviewCount);
@@ -98,7 +144,6 @@ public static class RecommendationRankingService
             5f);
     }
 
-    // Constructs the context required by the hybrid engine.
     public static RecommendationContext CreateContext(
         UserPreferenceProfile profile,
         IReadOnlyList<RecommendationCandidate> candidates)
@@ -113,7 +158,6 @@ public static class RecommendationRankingService
             GlobalAverageRating: GetGlobalAverageRating(candidates));
     }
 
-    // Executes the existing hybrid recommendation engine.
     public static IReadOnlyList<RecommendationResult> Rank(
         RecommendationContext context,
         IReadOnlyList<RecommendationCandidate> candidates,
@@ -123,15 +167,10 @@ public static class RecommendationRankingService
         ArgumentNullException.ThrowIfNull(candidates);
 
         if (limit < 1 || limit > 50)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(limit));
-        }
+            throw new ArgumentOutOfRangeException(nameof(limit));
 
         if (candidates.Count == 0)
-        {
             return [];
-        }
 
         var engine = new HybridRecommendationEngine();
 
