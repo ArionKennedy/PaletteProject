@@ -1,4 +1,3 @@
-
 using Palette.Api.MachineLearning.ContentBased;
 using Palette.Api.MachineLearning.Hybrid;
 
@@ -15,53 +14,6 @@ public static class RecommendationRankingService
             throw new ArgumentOutOfRangeException(nameof(limit));
     }
 
-    public static async Task<IReadOnlyList<TResult>>
-        RankCandidatesAsync<TSource, TResult>(
-            UserPreferenceProfile profile,
-            IReadOnlyList<TSource> sources,
-            Func<TSource, CancellationToken, Task<RecommendationCandidate>>
-                buildCandidate,
-            Func<TSource, RecommendationResult, TResult> mapResult,
-            int limit,
-            CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(profile);
-        ArgumentNullException.ThrowIfNull(sources);
-        ArgumentNullException.ThrowIfNull(buildCandidate);
-        ArgumentNullException.ThrowIfNull(mapResult);
-
-        if (limit < 1 || limit > 50)
-            throw new ArgumentOutOfRangeException(nameof(limit));
-
-        if (sources.Count == 0)
-            return [];
-
-        var candidates =
-            new List<RecommendationCandidate>(sources.Count);
-
-        var lookup =
-            new Dictionary<Guid, TSource>(sources.Count);
-
-        foreach (var source in sources)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var candidate = await buildCandidate(
-                source, cancellationToken);
-
-            candidates.Add(candidate);
-            lookup.Add(candidate.Media.MediaId, source);
-        }
-
-        var context = CreateContext(profile, candidates);
-        var ranked = Rank(context, candidates, limit);
-
-        return ranked.Select(result =>
-            mapResult(lookup[result.MediaId], result))
-            .ToArray();
-    }
-
-    // Converts TMDB ratings from 0-10 to the 1-5 scale.
     public static float? ConvertTmdbRating(float? rating)
     {
         if (!rating.HasValue ||
@@ -75,7 +27,19 @@ public static class RecommendationRankingService
         return Math.Max(1f, rating.Value / 2f);
     }
 
-    // Combines local and external review statistics.
+    public static (int Count, float? Rating) ResolveTmdbRating(
+        int detailCount,
+        float? detailRating,
+        int summaryCount,
+        float? summaryRating)
+    {
+        var rating = ConvertTmdbRating(detailRating);
+
+        return detailCount > 0 && rating.HasValue
+            ? (detailCount, rating)
+            : (summaryCount, ConvertTmdbRating(summaryRating));
+    }
+
     public static RecommendationCandidate CreateCandidate(
         MediaFeatures features,
         int localReviewCount,
@@ -84,16 +48,13 @@ public static class RecommendationRankingService
         float? externalAverageRating)
     {
         var externalCount =
-            externalReviewCount > 0 &&
-            externalAverageRating.HasValue
+            externalReviewCount > 0 && externalAverageRating.HasValue
                 ? externalReviewCount
                 : 0;
 
-        long totalCount =
-            (long)localReviewCount + externalCount;
+        long totalCount = (long)localReviewCount + externalCount;
 
-        double ratingSum =
-            localRatingSum +
+        double ratingSum = localRatingSum +
             (double)externalCount *
             externalAverageRating.GetValueOrDefault();
 
@@ -126,7 +87,6 @@ public static class RecommendationRankingService
                 candidate.AverageRating.HasValue)
             .ToArray();
 
-        // Neutral prior when no rating information exists.
         if (ratedCandidates.Length == 0)
             return 3f;
 
@@ -134,14 +94,12 @@ public static class RecommendationRankingService
             candidate => (double)candidate.ReviewCount);
 
         double weightedRatingSum = ratedCandidates.Sum(
-            candidate =>
-                (double)candidate.ReviewCount *
+            candidate => (double)candidate.ReviewCount *
                 candidate.AverageRating!.Value);
 
         return Math.Clamp(
             (float)(weightedRatingSum / totalVotes),
-            1f,
-            5f);
+            1f, 5f);
     }
 
     public static RecommendationContext CreateContext(
@@ -178,5 +136,51 @@ public static class RecommendationRankingService
             context,
             candidates,
             Math.Min(limit, candidates.Count));
+    }
+
+    public static async Task<IReadOnlyList<TResult>>
+        RankCandidatesAsync<TSource, TResult>(
+            UserPreferenceProfile profile,
+            IReadOnlyList<TSource> sources,
+            Func<TSource, CancellationToken,
+                Task<RecommendationCandidate>> buildCandidate,
+            Func<TSource, RecommendationResult, TResult> mapResult,
+            int limit,
+            CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(sources);
+        ArgumentNullException.ThrowIfNull(buildCandidate);
+        ArgumentNullException.ThrowIfNull(mapResult);
+
+        if (limit < 1 || limit > 50)
+            throw new ArgumentOutOfRangeException(nameof(limit));
+
+        if (sources.Count == 0)
+            return [];
+
+        var candidates =
+            new List<RecommendationCandidate>(sources.Count);
+
+        var lookup = new Dictionary<Guid, TSource>(sources.Count);
+
+        foreach (var source in sources)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var candidate = await buildCandidate(
+                source, cancellationToken);
+
+            candidates.Add(candidate);
+            lookup.Add(candidate.Media.MediaId, source);
+        }
+
+        var context = CreateContext(profile, candidates);
+        var ranked = Rank(context, candidates, limit);
+
+        return ranked
+            .Select(result => mapResult(
+                lookup[result.MediaId], result))
+            .ToArray();
     }
 }

@@ -17,25 +17,12 @@ public sealed record RecommendedBook(
     float RatingQualityScore
 );
 
-public sealed class BookRecommendationOrchestrator
+public sealed class BookRecommendationOrchestrator(
+    RecommendationProfileService profiles,
+    BookCandidateDiscoveryService discovery,
+    RecommendationCandidateFilterService filter,
+    ReviewStatisticsService reviews)
 {
-    private readonly RecommendationProfileService _profiles;
-    private readonly BookCandidateDiscoveryService _discovery;
-    private readonly RecommendationCandidateFilterService _filter;
-    private readonly ReviewStatisticsService _reviews;
-
-    public BookRecommendationOrchestrator(
-        RecommendationProfileService profiles,
-        BookCandidateDiscoveryService discovery,
-        RecommendationCandidateFilterService filter,
-        ReviewStatisticsService reviews)
-    {
-        _profiles = profiles;
-        _discovery = discovery;
-        _filter = filter;
-        _reviews = reviews;
-    }
-
     public async Task<IReadOnlyList<RecommendedBook>> RecommendBooksAsync(
         Guid userId,
         int limit = 20,
@@ -43,7 +30,7 @@ public sealed class BookRecommendationOrchestrator
     {
         RecommendationRankingService.ValidateRequest(userId, limit);
 
-        var profile = await _profiles.BuildBookProfileAsync(
+        var profile = await profiles.BuildBookProfileAsync(
             userId, cancellationToken);
 
         var hasDiscoveryPreferences =
@@ -57,9 +44,9 @@ public sealed class BookRecommendationOrchestrator
                     userId,
                     GoogleBooksConstants.PROVIDER_NAME,
                     hasDiscoveryPreferences,
-                    token => _discovery.DiscoverAsync(profile, token),
-                    _discovery.DiscoverGeneralAsync,
-                    _filter.FilterBooksAsync,
+                    token => discovery.DiscoverAsync(profile, token),
+                    discovery.DiscoverGeneralAsync,
+                    filter.FilterBooksAsync,
                     cancellationToken,
                     minimumCandidates: limit,
                     merge: (personalized, general) => personalized
@@ -70,7 +57,7 @@ public sealed class BookRecommendationOrchestrator
         if (selected.Count == 0)
             return [];
 
-        var localReviews = await _reviews.GetBookStatisticsAsync(
+        var localReviews = await reviews.GetBookStatisticsAsync(
             selected.Select(book => book.Id).ToArray(),
             cancellationToken);
 
@@ -80,50 +67,39 @@ public sealed class BookRecommendationOrchestrator
             (book, token) =>
             {
                 var candidateId = RecommendationCandidateId.Book(book.Id);
-
                 var features = RecommendationContentMapper.Book(
                     candidateId, book);
 
                 var info = book.VolumeInfo;
 
-                var externalRating = ValidateBookRating(info.AverageRating);
-                var externalCount = Math.Max(0, info.RatingsCount ?? 0);
-
                 localReviews.TryGetValue(book.Id, out var local);
 
-                var candidate = RecommendationRankingService.CreateCandidate(
-                    features,
-                    local.Count,
-                    local.RatingSum,
-                    externalCount,
-                    externalRating);
-
-                return Task.FromResult(candidate);
+                return Task.FromResult(
+                    RecommendationRankingService.CreateCandidate(
+                        features,
+                        local.Count,
+                        local.RatingSum,
+                        Math.Max(0, info.RatingsCount ?? 0),
+                        ValidateBookRating(info.AverageRating)));
             },
             (book, result) => new RecommendedBook(
-                GoogleBooksId: book.Id,
-                Title: book.VolumeInfo.Title,
-                PosterUrl: GetPosterUrl(book),
-                PublishedDate: book.VolumeInfo.PublishedDate,
-                FinalScore: result.FinalScore,
-                ContentScore: result.ContentScore,
-                PopularityScore: result.PopularityScore,
-                RatingQualityScore: result.RatingQualityScore),
+                book.Id,
+                book.VolumeInfo.Title,
+                GetPosterUrl(book),
+                book.VolumeInfo.PublishedDate,
+                result.FinalScore,
+                result.ContentScore,
+                result.PopularityScore,
+                result.RatingQualityScore),
             limit,
             cancellationToken);
     }
 
     private static float? ValidateBookRating(float? rating)
     {
-        if (!rating.HasValue ||
-            !float.IsFinite(rating.Value) ||
-            rating.Value < 1f ||
-            rating.Value > 5f)
-        {
-            return null;
-        }
-
-        return rating.Value;
+        return rating is >= 1f and <= 5f
+            ? rating
+            : null;
     }
 
     private static string? GetPosterUrl(GoogleBooksVolume book)

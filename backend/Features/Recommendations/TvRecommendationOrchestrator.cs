@@ -18,28 +18,13 @@ public sealed record RecommendedTv(
     float RatingQualityScore
 );
 
-public sealed class TvRecommendationOrchestrator
+public sealed class TvRecommendationOrchestrator(
+    RecommendationProfileService profiles,
+    MediaMetadataService metadata,
+    TmdbCandidateDiscoveryService discovery,
+    RecommendationCandidateFilterService filter,
+    ReviewStatisticsService reviews)
 {
-    private readonly RecommendationProfileService _profiles;
-    private readonly MediaMetadataService _metadata;
-    private readonly TmdbCandidateDiscoveryService _discovery;
-    private readonly RecommendationCandidateFilterService _filter;
-    private readonly ReviewStatisticsService _reviews;
-
-    public TvRecommendationOrchestrator(
-        RecommendationProfileService profiles,
-        MediaMetadataService metadata,
-        TmdbCandidateDiscoveryService discovery,
-        RecommendationCandidateFilterService filter,
-        ReviewStatisticsService reviews)
-    {
-        _profiles = profiles;
-        _metadata = metadata;
-        _discovery = discovery;
-        _filter = filter;
-        _reviews = reviews;
-    }
-
     public async Task<IReadOnlyList<RecommendedTv>> RecommendTvAsync(
         Guid userId,
         int limit = 20,
@@ -47,7 +32,7 @@ public sealed class TvRecommendationOrchestrator
     {
         RecommendationRankingService.ValidateRequest(userId, limit);
 
-        var profile = await _profiles.BuildTvProfileAsync(
+        var profile = await profiles.BuildTvProfileAsync(
             userId, cancellationToken);
 
         var preferredGenres =
@@ -59,16 +44,16 @@ public sealed class TvRecommendationOrchestrator
                     userId,
                     TmdbConstants.PROVIDER_NAME,
                     preferredGenres.Length > 0,
-                    token => _discovery.DiscoverTvAsync(
+                    token => discovery.DiscoverTvAsync(
                         preferredGenres, cancellationToken: token),
-                    _discovery.DiscoverGeneralTvAsync,
-                    _filter.FilterTvAsync,
+                    discovery.DiscoverGeneralTvAsync,
+                    filter.FilterTvAsync,
                     cancellationToken);
 
         if (selected.Count == 0)
             return [];
 
-        var localReviews = await _reviews.GetTvStatisticsAsync(
+        var localReviews = await reviews.GetTvStatisticsAsync(
             selected.Select(tv => tv.Id).ToArray(),
             cancellationToken);
 
@@ -94,7 +79,7 @@ public sealed class TvRecommendationOrchestrator
                     tv.VoteCount > 0 && summaryRating.HasValue;
 
                 var details = needsDetails || !hasSummaryRatings
-                    ? await _metadata.GetTvDetailsAsync(tv.Id, token)
+                    ? await metadata.GetTvDetailsAsync(tv.Id, token)
                     : null;
 
                 detailsLookup[tv.Id] = details;
@@ -106,15 +91,12 @@ public sealed class TvRecommendationOrchestrator
                     : new MediaFeatures(
                         candidateId, "tv", [], [], [], [], []);
 
-                var count = details?.VoteCount ?? 0;
-                var rating = RecommendationRankingService.ConvertTmdbRating(
-                    details?.VoteAverage);
-
-                if (count <= 0 || rating is null)
-                {
-                    count = tv.VoteCount;
-                    rating = summaryRating;
-                }
+                var (count, rating) =
+                    RecommendationRankingService.ResolveTmdbRating(
+                        details?.VoteCount ?? 0,
+                        details?.VoteAverage,
+                        tv.VoteCount,
+                        tv.VoteAverage);
 
                 localReviews.TryGetValue(tv.Id, out var local);
 
@@ -130,14 +112,14 @@ public sealed class TvRecommendationOrchestrator
                 detailsLookup.TryGetValue(tv.Id, out var details);
 
                 return new RecommendedTv(
-                    TmdbTvId: tv.Id,
-                    Title: details?.Name ?? tv.Name ?? "Unknown title",
-                    PosterPath: details?.PosterPath ?? tv.PosterPath,
-                    FirstAirDate: details?.FirstAirDate ?? tv.FirstAirDate,
-                    FinalScore: result.FinalScore,
-                    ContentScore: result.ContentScore,
-                    PopularityScore: result.PopularityScore,
-                    RatingQualityScore: result.RatingQualityScore);
+                    tv.Id,
+                    details?.Name ?? tv.Name ?? "Unknown title",
+                    details?.PosterPath ?? tv.PosterPath,
+                    details?.FirstAirDate ?? tv.FirstAirDate,
+                    result.FinalScore,
+                    result.ContentScore,
+                    result.PopularityScore,
+                    result.RatingQualityScore);
             },
             limit,
             cancellationToken);

@@ -18,28 +18,13 @@ public sealed record RecommendedMovie(
     float RatingQualityScore
 );
 
-public sealed class RecommendationOrchestrator
+public sealed class RecommendationOrchestrator(
+    RecommendationProfileService profiles,
+    MediaMetadataService metadata,
+    TmdbCandidateDiscoveryService discovery,
+    RecommendationCandidateFilterService filter,
+    ReviewStatisticsService reviews)
 {
-    private readonly RecommendationProfileService _profiles;
-    private readonly MediaMetadataService _metadata;
-    private readonly TmdbCandidateDiscoveryService _discovery;
-    private readonly RecommendationCandidateFilterService _filter;
-    private readonly ReviewStatisticsService _reviews;
-
-    public RecommendationOrchestrator(
-        RecommendationProfileService profiles,
-        MediaMetadataService metadata,
-        TmdbCandidateDiscoveryService discovery,
-        RecommendationCandidateFilterService filter,
-        ReviewStatisticsService reviews)
-    {
-        _profiles = profiles;
-        _metadata = metadata;
-        _discovery = discovery;
-        _filter = filter;
-        _reviews = reviews;
-    }
-
     public async Task<IReadOnlyList<RecommendedMovie>> RecommendMoviesAsync(
         Guid userId,
         int limit = 20,
@@ -47,7 +32,7 @@ public sealed class RecommendationOrchestrator
     {
         RecommendationRankingService.ValidateRequest(userId, limit);
 
-        var profile = await _profiles.BuildMovieProfileAsync(
+        var profile = await profiles.BuildMovieProfileAsync(
             userId, cancellationToken);
 
         var preferredGenres =
@@ -59,16 +44,16 @@ public sealed class RecommendationOrchestrator
                     userId,
                     TmdbConstants.PROVIDER_NAME,
                     preferredGenres.Length > 0,
-                    token => _discovery.DiscoverMoviesAsync(
+                    token => discovery.DiscoverMoviesAsync(
                         preferredGenres, cancellationToken: token),
-                    _discovery.DiscoverGeneralMoviesAsync,
-                    _filter.FilterMoviesAsync,
+                    discovery.DiscoverGeneralMoviesAsync,
+                    filter.FilterMoviesAsync,
                     cancellationToken);
 
         if (selected.Count == 0)
             return [];
 
-        var localReviews = await _reviews.GetMovieStatisticsAsync(
+        var localReviews = await reviews.GetMovieStatisticsAsync(
             selected.Select(movie => movie.Id).ToArray(),
             cancellationToken);
 
@@ -84,7 +69,7 @@ public sealed class RecommendationOrchestrator
             async (movie, token) =>
             {
                 var details = needsDetails
-                    ? await _metadata.GetMovieDetailsAsync(movie.Id, token)
+                    ? await metadata.GetMovieDetailsAsync(movie.Id, token)
                     : null;
 
                 var candidateId = RecommendationCandidateId.Movie(movie.Id);
@@ -94,16 +79,12 @@ public sealed class RecommendationOrchestrator
                     : new MediaFeatures(
                         candidateId, "movie", [], [], [], [], []);
 
-                var count = details?.VoteCount ?? 0;
-                var rating = RecommendationRankingService.ConvertTmdbRating(
-                    details?.VoteAverage);
-
-                if (count <= 0 || rating is null)
-                {
-                    count = movie.VoteCount;
-                    rating = RecommendationRankingService.ConvertTmdbRating(
+                var (count, rating) =
+                    RecommendationRankingService.ResolveTmdbRating(
+                        details?.VoteCount ?? 0,
+                        details?.VoteAverage,
+                        movie.VoteCount,
                         movie.VoteAverage);
-                }
 
                 localReviews.TryGetValue(movie.Id, out var local);
 
@@ -115,14 +96,14 @@ public sealed class RecommendationOrchestrator
                     rating);
             },
             (movie, result) => new RecommendedMovie(
-                TmdbMovieId: movie.Id,
-                Title: movie.Title,
-                PosterPath: movie.PosterPath,
-                ReleaseDate: movie.ReleaseDate,
-                FinalScore: result.FinalScore,
-                ContentScore: result.ContentScore,
-                PopularityScore: result.PopularityScore,
-                RatingQualityScore: result.RatingQualityScore),
+                movie.Id,
+                movie.Title,
+                movie.PosterPath,
+                movie.ReleaseDate,
+                result.FinalScore,
+                result.ContentScore,
+                result.PopularityScore,
+                result.RatingQualityScore),
             limit,
             cancellationToken);
     }
