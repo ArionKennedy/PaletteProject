@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
+import { render, screen, fireEvent, waitFor, userEvent } from '@testing-library/react-native';
 import { useAuth, useSignUp } from '@clerk/expo';
 import { SignUpForm } from '@/components/sign-up-form';
 import { router } from 'expo-router';
@@ -71,13 +71,13 @@ describe('<SignUpForm />', () => {
 
 
   test('shows an email validation error when the email is invalid', async () => {
+    const user = userEvent.setup();
     await render(<SignUpForm />);
 
-    await fireEvent.changeText(screen.getByTestId('email-input'), 'notanemail');
-    await fireEvent.changeText(screen.getByTestId('username-input'), 'testuser');
-    await fireEvent.changeText(screen.getByTestId('password-input'), 'password1234567');
-
-    await fireEvent.press(screen.getByText('Continue'));
+    await user.type(screen.getByTestId('email-input'), 'notanemail');
+    await user.type(screen.getByTestId('username-input'), 'testuser');
+    await user.type(screen.getByTestId('password-input'), 'password1234567');
+    await user.press(screen.getByText('Continue'));
 
     await waitFor(() => {
       expect(screen.getByText('Unable to Sign Up')).toBeTruthy();
