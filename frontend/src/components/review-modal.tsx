@@ -218,7 +218,6 @@ export function ReviewModal({
               label={editingExisting ? 'Update' : 'Save'}
               variant="filled"
               onPress={() => void save()}
-              onPressIn={() => void save()}
               disabled={saving}
             />
           </View>
