@@ -1,5 +1,5 @@
 import MediaStackLayout from '@/components/media-stack-layout';
 
-export default function BooksLayout() {
+export default function GamesLayout() {
   return <MediaStackLayout />;
 }
