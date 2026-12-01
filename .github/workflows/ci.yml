@@ -34,7 +34,8 @@ jobs:
         run: node --test 'tests/frontend/**/*.test.cjs'
 
       - name: Run Jest tests
-        run: npm test --prefix frontend -- --ci
+        working-directory: frontend
+        run: npx jest --ci --watchAll=false
 
   backend_tests:
     name: Backend Tests
