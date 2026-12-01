@@ -174,7 +174,8 @@ namespace Palette.Api.Migrations
 
                     b.HasIndex("MediaId");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("UserId", "MediaId")
+                        .IsUnique();
 
                     b.ToTable("REVIEWS", (string)null);
                 });
