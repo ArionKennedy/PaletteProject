@@ -43,7 +43,7 @@ public sealed class ReviewsTests : IAsyncLifetime
     public async Task ReviewEndpointStoresRatingAndBodyForTheCurrentUser()
     {
         using var viewer = await NewUserClient();
-        var externalId = await SeedMedia("book");
+        var (externalId, _) = await SeedMedia("book", viewer.UserId);
         var reviewPath = $"/api/me/reviews/book/{externalId}";
 
         using (var response = await viewer.Client.GetAsync(reviewPath))
@@ -91,7 +91,7 @@ public sealed class ReviewsTests : IAsyncLifetime
     public async Task EndpointsRejectAnonymousInvalidAndUnknownMediaRequests()
     {
         using var viewer = await NewUserClient();
-        var externalId = await SeedMedia("book");
+        var (externalId, _) = await SeedMedia("book", viewer.UserId);
         var reviewPath = $"/api/me/reviews/book/{externalId}";
         using var anonymous = factory.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
 
@@ -121,7 +121,7 @@ public sealed class ReviewsTests : IAsyncLifetime
     public async Task ReviewEndpointResolvesEachSupportedMediaType(string type)
     {
         using var viewer = await NewUserClient();
-        var externalId = await SeedMedia(type);
+        var (externalId, _) = await SeedMedia(type, viewer.UserId);
         var reviewPath = $"/api/me/reviews/{type}/{externalId}";
 
         using var response = await viewer.Client.PostAsJsonAsync(reviewPath, new MediaReview("Typed review", 4));
@@ -131,6 +131,32 @@ public sealed class ReviewsTests : IAsyncLifetime
         Assert.Equal(4, saved!.Rating);
         Assert.Equal("Typed review", saved.Body);
         Assert.Equal(4, (await viewer.Client.GetFromJsonAsync<MediaReview>(reviewPath))!.Rating);
+    }
+
+    [Fact]
+    public async Task ReviewRequiresTheMediaToBeInTheCurrentUsersLibrary()
+    {
+        using var owner = await NewUserClient();
+        var (externalId, mediaId) = await SeedMedia("book", owner.UserId);
+        using var other = await NewUserClient();
+        var reviewPath = $"/api/me/reviews/book/{externalId}";
+
+        using (var response = await other.Client.PostAsJsonAsync(reviewPath, new MediaReview("Not saved", 3)))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            var problem = await response.Content.ReadAsStringAsync();
+        }
+
+        await AddLibraryLog(other.UserId, mediaId);
+
+        using (var response = await other.Client.PostAsJsonAsync(reviewPath, new MediaReview("Saved", 3)))
+        {
+            response.EnsureSuccessStatusCode();
+        }
+
+        var saved = await other.Client.GetFromJsonAsync<MediaReview>(reviewPath);
+        Assert.Equal(3, saved!.Rating);
+        Assert.Equal("Saved", saved.Body);
     }
 
     private async Task<TestViewer> NewUserClient()
@@ -150,7 +176,7 @@ public sealed class ReviewsTests : IAsyncLifetime
         return new TestViewer(client, subject);
     }
 
-    private async Task<string> SeedMedia(string type)
+    private async Task<(string ExternalId, Guid MediaId)> SeedMedia(string type, string clerkId)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PaletteDbContext>();
@@ -187,8 +213,33 @@ public sealed class ReviewsTests : IAsyncLifetime
         }
 
         db.Media.Add(media);
+
+        var user = await db.Users.SingleAsync(user => user.ClerkId == clerkId);
+        db.UserMediaLogs.Add(new UserMediaLog
+        {
+            LogId = Guid.NewGuid(),
+            UserId = user.UserId,
+            MediaId = mediaId,
+            LoggedAt = DateTime.UtcNow,
+        });
+
         await db.SaveChangesAsync();
-        return externalId;
+        return (externalId, mediaId);
+    }
+
+    private async Task AddLibraryLog(string clerkId, Guid mediaId)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PaletteDbContext>();
+        var user = await db.Users.SingleAsync(user => user.ClerkId == clerkId);
+        db.UserMediaLogs.Add(new UserMediaLog
+        {
+            LogId = Guid.NewGuid(),
+            UserId = user.UserId,
+            MediaId = mediaId,
+            LoggedAt = DateTime.UtcNow,
+        });
+        await db.SaveChangesAsync();
     }
 
     private sealed record TestViewer(HttpClient Client, string UserId) : IDisposable

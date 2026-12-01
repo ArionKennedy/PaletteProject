@@ -29,6 +29,15 @@ public sealed class ReviewService(PaletteDbContext db)
         var rating = ValidateRating(request.Rating);
         var body = string.IsNullOrWhiteSpace(request.Body) ? null : request.Body.Trim();
         var mediaId = await GetExistingMediaId(type, externalId, cancellationToken);
+
+        var inLibrary = await db.UserMediaLogs
+            .AnyAsync(log => log.UserId == userId && log.MediaId == mediaId, cancellationToken);
+
+        if (!inLibrary)
+        {
+            throw new MediaNotInLibraryException(type);
+        }
+
         var review = await FindReview(userId, mediaId, cancellationToken);
 
         if (review is null)
