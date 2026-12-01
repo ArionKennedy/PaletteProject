@@ -4,5 +4,5 @@ import { MediaDetails } from '@/components/media-details';
 
 export default function DetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  return <MediaDetails key={id} id={id} type="game" />;
+  return <MediaDetails key={id} id={id} type="game" backHref="/games" />;
 }

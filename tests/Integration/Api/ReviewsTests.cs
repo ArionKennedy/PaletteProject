@@ -110,13 +110,14 @@ public sealed class ReviewsTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest,
             (await viewer.Client.PostAsJsonAsync(reviewPath, new MediaReview("bad", 6))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest,
-            (await viewer.Client.GetAsync("/api/me/reviews/game/1")).StatusCode);
+            (await viewer.Client.GetAsync("/api/me/reviews/music/1")).StatusCode);
     }
 
     [Theory]
     [InlineData("movie")]
     [InlineData("tv")]
     [InlineData("book")]
+    [InlineData("game")]
     public async Task ReviewEndpointResolvesEachSupportedMediaType(string type)
     {
         using var viewer = await NewUserClient();
@@ -171,6 +172,12 @@ public sealed class ReviewsTests : IAsyncLifetime
                 externalId = tvId.ToString(CultureInfo.InvariantCulture);
                 media.MediaType = MediaType.TVShow;
                 media.TvShow = new TvShow { TmdbTvId = tvId };
+                break;
+            case "game":
+                var gameId = Random.Shared.Next(1_000_000, int.MaxValue);
+                externalId = gameId.ToString(CultureInfo.InvariantCulture);
+                media.MediaType = MediaType.Game;
+                media.Game = new Game { IgdbGameId = gameId };
                 break;
             default:
                 externalId = $"review-book-{Guid.NewGuid():N}";

@@ -12,6 +12,7 @@ public static class MediaConstants
     [
         MEDIA_TYPE_MOVIE,
         MEDIA_TYPE_TV,
-        MEDIA_TYPE_BOOK
+        MEDIA_TYPE_BOOK,
+        MEDIA_TYPE_GAME
     ]);
 }

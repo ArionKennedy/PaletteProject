@@ -91,7 +91,11 @@ public sealed class ReviewService(PaletteDbContext db)
                 await db.Books.Where(book => book.GoogleBooksId == id)
                     .Select(book => (Guid?)book.MediaId)
                     .FirstOrDefaultAsync(cancellationToken),
-            _ => throw new InvalidRequestException("Provide a valid movie, tv, or book ID.")
+            MediaConstants.MEDIA_TYPE_GAME when TryParseNumber(id, out var gameId) =>
+                await db.Games.Where(game => game.IgdbGameId == gameId)
+                    .Select(game => (Guid?)game.MediaId)
+                    .FirstOrDefaultAsync(cancellationToken),
+            _ => throw new InvalidRequestException("Provide a valid movie, tv, book, or game ID.")
         };
 
         return mediaId ?? throw new MediaNotFoundException(type, id);
