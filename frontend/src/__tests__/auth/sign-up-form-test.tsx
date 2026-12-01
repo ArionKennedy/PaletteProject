@@ -74,6 +74,7 @@ describe('<SignUpForm />', () => {
     await render(<SignUpForm />);
 
     await fireEvent.changeText(screen.getByTestId('email-input'), 'notanemail');
+    await fireEvent.changeText(screen.getByTestId('username-input'), 'testuser');
     await fireEvent.changeText(screen.getByTestId('password-input'), 'password1234567');
 
     await fireEvent.press(screen.getByText('Continue'));
