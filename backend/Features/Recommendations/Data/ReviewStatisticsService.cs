@@ -1,7 +1,3 @@
-using System;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using System.Collections.ObjectModel;
 using Microsoft.EntityFrameworkCore;
 using Palette.Api.Data;
@@ -15,96 +11,88 @@ public sealed class ReviewStatisticsService
     public ReviewStatisticsService(PaletteDbContext dbContext)
     {
         ArgumentNullException.ThrowIfNull(dbContext);
-
         _dbContext = dbContext;
     }
 
-    // Retrieves community statistics for movie candidates.
-    public async Task<IReadOnlyDictionary<int, (
-        int Count,
-        long RatingSum)>> GetMovieStatisticsAsync(
+    public Task<IReadOnlyDictionary<int, (int Count, long RatingSum)>>
+        GetMovieStatisticsAsync(
             int[] tmdbIds,
             CancellationToken cancellationToken = default)
     {
-        var rows = await (
+        return GetProviderStatisticsAsync(
             from review in _dbContext.Reviews
             join movie in _dbContext.Movies
                 on review.MediaId equals movie.MediaId
             where tmdbIds.Contains(movie.TmdbMovieId)
-                && review.Rating >= 1
-                && review.Rating <= 5
-            group review by movie.TmdbMovieId into reviews
-            select new
+            select new ProviderRating<int>
             {
-                Id = reviews.Key,
-                Count = reviews.Count(),
-                Sum = reviews.Sum(r => (long)r.Rating)
-            }
-        ).ToListAsync(cancellationToken);
-
-        return rows.ToDictionary(
-            row => row.Id,
-            row => (row.Count, row.Sum));
+                Id = movie.TmdbMovieId,
+                Rating = review.Rating
+            },
+            cancellationToken);
     }
 
-    // Retrieves community statistics for TV candidates.
-    public async Task<IReadOnlyDictionary<int, (
-        int Count,
-        long RatingSum)>> GetTvStatisticsAsync(
+    public Task<IReadOnlyDictionary<int, (int Count, long RatingSum)>>
+        GetTvStatisticsAsync(
             int[] tmdbIds,
             CancellationToken cancellationToken = default)
     {
-        var rows = await (
+        return GetProviderStatisticsAsync(
             from review in _dbContext.Reviews
             join tv in _dbContext.TvShows
                 on review.MediaId equals tv.MediaId
             where tmdbIds.Contains(tv.TmdbTvId)
-                && review.Rating >= 1
-                && review.Rating <= 5
-            group review by tv.TmdbTvId into reviews
-            select new
+            select new ProviderRating<int>
             {
-                Id = reviews.Key,
-                Count = reviews.Count(),
-                Sum = reviews.Sum(r => (long)r.Rating)
-            }
-        ).ToListAsync(cancellationToken);
-
-        return rows.ToDictionary(
-            row => row.Id,
-            row => (row.Count, row.Sum));
+                Id = tv.TmdbTvId,
+                Rating = review.Rating
+            },
+            cancellationToken);
     }
 
-    // Retrieves community statistics for book candidates.
-    public async Task<IReadOnlyDictionary<string, (
-        int Count,
-        long RatingSum)>> GetBookStatisticsAsync(
+    public Task<IReadOnlyDictionary<string, (int Count, long RatingSum)>>
+        GetBookStatisticsAsync(
             string[] googleBooksIds,
             CancellationToken cancellationToken = default)
     {
-        var rows = await (
+        return GetProviderStatisticsAsync(
             from review in _dbContext.Reviews
             join book in _dbContext.Books
                 on review.MediaId equals book.MediaId
-            where book.GoogleBooksId != null
-                && googleBooksIds.Contains(book.GoogleBooksId)
-                && review.Rating >= 1
-                && review.Rating <= 5
-            group review by book.GoogleBooksId into reviews
-            select new
+            where book.GoogleBooksId != null &&
+                googleBooksIds.Contains(book.GoogleBooksId)
+            select new ProviderRating<string>
             {
-                Id = reviews.Key,
-                Count = reviews.Count(),
-                Sum = reviews.Sum(r => (long)r.Rating)
-            }
-        ).ToListAsync(cancellationToken);
-
-        return rows.ToDictionary(
-            row => row.Id!,
-            row => (row.Count, row.Sum));
+                Id = book.GoogleBooksId!,
+                Rating = review.Rating
+            },
+            cancellationToken);
     }
 
-    // Retrieves community statistics across all stored media.
+    private static async Task<
+        IReadOnlyDictionary<TId, (int Count, long RatingSum)>>
+        GetProviderStatisticsAsync<TId>(
+            IQueryable<ProviderRating<TId>> ratings,
+            CancellationToken cancellationToken)
+        where TId : notnull
+    {
+        var rows = await ratings
+            .Where(rating => rating.Rating >= 1 &&
+                rating.Rating <= 5)
+            .GroupBy(rating => rating.Id)
+            .Select(group => new
+            {
+                Id = group.Key,
+                Count = group.Count(),
+                RatingSum = group.Sum(rating => (long)rating.Rating)
+            })
+            .ToListAsync(cancellationToken);
+
+        return rows.ToDictionary(
+            row => row.Id,
+            row => (row.Count, row.RatingSum));
+    }
+
     public async Task<CommunityReviewStatistics> GetStatisticsAsync(
         CancellationToken cancellationToken = default)
     {
@@ -123,18 +111,16 @@ public sealed class ReviewStatisticsService
             })
             .ToListAsync(cancellationToken);
 
-        var mediaStatistics = aggregatedReviews
-            .ToDictionary(
-                group => group.MediaId,
-                group => new MediaReviewStatistics(
-                    group.MediaId,
-                    group.ReviewCount,
-                    (float)((double)group.RatingSum /
-                        group.ReviewCount)));
+        var mediaStatistics = aggregatedReviews.ToDictionary(
+            group => group.MediaId,
+            group => new MediaReviewStatistics(
+                group.MediaId,
+                group.ReviewCount,
+                (float)((double)group.RatingSum /
+                    group.ReviewCount)));
 
         long totalReviews = 0;
         long totalRatingSum = 0;
-
         int maxReviewCount = 0;
 
         foreach (var group in aggregatedReviews)
@@ -156,5 +142,12 @@ public sealed class ReviewStatisticsService
                 mediaStatistics),
             maxReviewCount,
             globalAverageRating);
+    }
+
+    private sealed class ProviderRating<TId>
+        where TId : notnull
+    {
+        public required TId Id { get; init; }
+        public int Rating { get; init; }
     }
 }
