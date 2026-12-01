@@ -12,7 +12,7 @@ public class UserMediaLog
     [ForeignKey(nameof(Media))]
     public Guid MediaId { get; set; }
     public string? Status { get; set; }
-    public DateOnly LoggedDate { get; set; }
+    public DateTime LoggedAt { get; set; }
 
     public Media Media { get; set; } = null!;
     public User User { get; set; } = null!;

@@ -88,12 +88,12 @@ namespace Palette.Api.Migrations
                     b.Property<Guid>("MediaId")
                         .HasColumnType("uuid");
 
-                    b.Property<int>("RawgGameId")
+                    b.Property<int>("IgdbGameId")
                         .HasColumnType("integer");
 
                     b.HasKey("MediaId");
 
-                    b.HasIndex("RawgGameId")
+                    b.HasIndex("IgdbGameId")
                         .IsUnique();
 
                     b.ToTable("GAMES", (string)null);
@@ -233,8 +233,8 @@ namespace Palette.Api.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<DateOnly>("LoggedDate")
-                        .HasColumnType("date");
+                    b.Property<DateTime>("LoggedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid>("MediaId")
                         .HasColumnType("uuid");
