@@ -6,81 +6,82 @@ import type { RecommendedTv } from '@/types/recommendedTv';
 import type { RecommendedBook } from '@/types/recommendedBook';
 import type { MediaSearchResult } from '@/types/mediaSearchResult';
 
-// Retrieves personalized movie recommendations.
-export async function getMovieRecommendations(
-    limit = 20
-): Promise<MediaSearchResult[]> {
-    const response = await fetchWithAuth(
-        `/api/recommendations/movies?limit=${limit}`
-    );
+const TMDB_IMAGE_BASE_URL = 'https://image.tmdb.org/t/p/w500';
 
-    if (!response.ok) {
-        throw new Error(
-            `Failed to load recommendations (${response.status})`
-        );
-    }
-
-    const movies: RecommendedMovie[] = await response.json();
-
-    return movies.map(movie => ({
-        externalId: String(movie.tmdbMovieId),
-        mediaType: 'movie',
-        title: movie.title,
-        releaseDate: movie.releaseDate,
-        posterUrl: movie.posterPath
-            ? `https://image.tmdb.org/t/p/w500${movie.posterPath}`
-            : null,
-    }));
+function getTmdbPosterUrl(
+    posterPath: string | null
+): string | null {
+    return posterPath
+        ? `${TMDB_IMAGE_BASE_URL}${posterPath}`
+        : null;
 }
 
-// Retrieves personalized TV recommendations.
-export async function getTvRecommendations(
-    limit = 20
+async function getRecommendations<T>(
+    endpoint: string,
+    limit: number,
+    errorMessage: string,
+    mapResult: (item: T) => MediaSearchResult
 ): Promise<MediaSearchResult[]> {
     const response = await fetchWithAuth(
-        `/api/recommendations/tv?limit=${limit}`
+        `/api/recommendations/${endpoint}?limit=${limit}`
     );
 
     if (!response.ok) {
-        throw new Error(
-            `Failed to load TV recommendations (${response.status})`
-        );
+        throw new Error(`${errorMessage} (${response.status})`);
     }
 
-    const shows: RecommendedTv[] = await response.json();
+    const results: T[] = await response.json();
 
-    return shows.map(show => ({
-        externalId: String(show.tmdbTvId),
-        mediaType: 'tv',
-        title: show.title,
-        releaseDate: show.firstAirDate,
-        posterUrl: show.posterPath
-            ? `https://image.tmdb.org/t/p/w500${show.posterPath}`
-            : null,
-    }));
+    return results.map(mapResult);
 }
 
-// Retrieves personalized book recommendations.
-export async function getBookRecommendations(
+export function getMovieRecommendations(
     limit = 20
 ): Promise<MediaSearchResult[]> {
-    const response = await fetchWithAuth(
-        `/api/recommendations/books?limit=${limit}`
+    return getRecommendations<RecommendedMovie>(
+        'movies',
+        limit,
+        'Failed to load recommendations',
+        movie => ({
+            externalId: String(movie.tmdbMovieId),
+            mediaType: 'movie',
+            title: movie.title,
+            releaseDate: movie.releaseDate,
+            posterUrl: getTmdbPosterUrl(movie.posterPath),
+        })
     );
+}
 
-    if (!response.ok) {
-        throw new Error(
-            `Failed to load book recommendations (${response.status})`
-        );
-    }
+export function getTvRecommendations(
+    limit = 20
+): Promise<MediaSearchResult[]> {
+    return getRecommendations<RecommendedTv>(
+        'tv',
+        limit,
+        'Failed to load TV recommendations',
+        show => ({
+            externalId: String(show.tmdbTvId),
+            mediaType: 'tv',
+            title: show.title,
+            releaseDate: show.firstAirDate,
+            posterUrl: getTmdbPosterUrl(show.posterPath),
+        })
+    );
+}
 
-    const books: RecommendedBook[] = await response.json();
-
-    return books.map(book => ({
-        externalId: book.googleBooksId,
-        mediaType: 'book',
-        title: book.title,
-        releaseDate: book.publishedDate,
-        posterUrl: book.posterUrl,
-    }));
+export function getBookRecommendations(
+    limit = 20
+): Promise<MediaSearchResult[]> {
+    return getRecommendations<RecommendedBook>(
+        'books',
+        limit,
+        'Failed to load book recommendations',
+        book => ({
+            externalId: book.googleBooksId,
+            mediaType: 'book',
+            title: book.title,
+            releaseDate: book.publishedDate,
+            posterUrl: book.posterUrl,
+        })
+    );
 }
