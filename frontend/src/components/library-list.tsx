@@ -10,6 +10,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { MaxContentWidth, Spacing } from '@/lib/theme';
 import { getLibraryPage } from '@/services/library';
 import type { LibraryMediaType, LibraryPage } from '@/types/library';
+import type { MediaReview } from '@/types/review';
 
 export function LibraryList({ type, title }: { type: LibraryMediaType; title: string }) {
   const theme = useTheme();
@@ -43,6 +44,16 @@ export function LibraryList({ type, title }: { type: LibraryMediaType; title: st
     void load();
     return () => { version.current += 1; };
   }, [load]));
+
+  const updateReview = useCallback((externalId: string, review: MediaReview | null) => {
+    setResult(previous => previous && {
+      ...previous,
+      items: previous.items.map(item =>
+        item.externalId === externalId
+          ? { ...item, review: review ?? undefined }
+          : item),
+    });
+  }, []);
 
   const items = result?.items ?? [];
   const data = items;
@@ -80,6 +91,7 @@ export function LibraryList({ type, title }: { type: LibraryMediaType; title: st
                 params: { type, id: item.externalId },
               })
             }
+            onReviewChange={review => updateReview(item.externalId, review)}
           />
         )}
         ListEmptyComponent={loading ? <ActivityIndicator accessibilityLabel={LIBRARY_MESSAGES.loadingList} color={theme.text} />

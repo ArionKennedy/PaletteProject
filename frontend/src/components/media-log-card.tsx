@@ -14,13 +14,14 @@ import type { MediaReview } from '@/types/review';
 type MediaLogProps = {
   item: MediaLookupResult;
   onOpen?: () => void;
+  onReviewChange?: (review: MediaReview | null) => void;
 };
 
-export function MediaLogCard({ item, onOpen }: MediaLogProps) {
+export function MediaLogCard({ item, onOpen, onReviewChange }: MediaLogProps) {
   const theme = useTheme();
-  const [review, setReview] = useState<MediaReview | null>(item.review ?? null);
   const [reviewOpen, setReviewOpen] = useState(false);
   const isWeb = Platform.OS === 'web';
+  const review = item.review ?? null;
   const rating = review?.rating;
 
   return (
@@ -120,8 +121,8 @@ export function MediaLogCard({ item, onOpen }: MediaLogProps) {
           type={item.mediaType}
           externalId={item.externalId}
           review={review}
-          onSaved={setReview}
-          onRemoved={() => setReview(null)}
+          onSaved={saved => onReviewChange?.(saved)}
+          onRemoved={() => onReviewChange?.(null)}
           onClose={() => setReviewOpen(false)}
         />
       )}
