@@ -1,3 +1,4 @@
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -54,7 +55,8 @@ public sealed class MediaMetadataService
             details = await ProviderCallGuard.RunAsync(
                 TmdbConstants.PROVIDER_NAME,
                 () => _tmdb.LookupRecommendationMovieAsync(
-                    movieId, token),
+                    movieId,
+                    token),
                 token);
 
             _movieDetails.Add(movieId, details);
@@ -75,7 +77,8 @@ public sealed class MediaMetadataService
             details = await ProviderCallGuard.RunAsync(
                 TmdbConstants.PROVIDER_NAME,
                 () => _tmdb.LookupRecommendationTvAsync(
-                    tvId, token),
+                    tvId,
+                    token),
                 token);
 
             _tvDetails.Add(tvId, details);
@@ -100,13 +103,30 @@ public sealed class MediaMetadataService
     }
 
     // Retrieves recommendation features for multiple media items.
+    // An optional media type restricts metadata enrichment to
+    // relevant media without consuming unrelated lookup budgets.
     public async Task<IReadOnlyList<MediaFeatures>> GetMediaFeaturesAsync(
         IEnumerable<Guid> mediaIds,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? mediaType = null)
     {
         ArgumentNullException.ThrowIfNull(mediaIds);
 
-        var ids = mediaIds.Distinct().ToArray();
+        var normalizedMediaType =
+            mediaType?.Trim().ToLowerInvariant();
+
+        if (normalizedMediaType is not null &&
+            normalizedMediaType is not
+                ("movie" or "tv" or "book" or "game"))
+        {
+            throw new ArgumentException(
+                "Unsupported media type.",
+                nameof(mediaType));
+        }
+
+        var ids = mediaIds
+            .Distinct()
+            .ToArray();
 
         if (ids.Length == 0)
         {
@@ -117,11 +137,14 @@ public sealed class MediaMetadataService
             .Where(item => ids.Contains(item.MediaId))
             .ToListAsync(cancellationToken);
 
-        var catalog = media.ToDictionary(item => item.MediaId);
+        var catalog = media.ToDictionary(
+            item => item.MediaId);
 
-        var features = new List<MediaFeatures>(catalog.Count);
+        var features = new List<MediaFeatures>(
+            catalog.Count);
 
         var remaining = MaxSavedLookups;
+
         var unavailable = new HashSet<string>();
 
         foreach (var id in ids)
@@ -129,9 +152,18 @@ public sealed class MediaMetadataService
             cancellationToken.ThrowIfCancellationRequested();
 
             if (!catalog.TryGetValue(id, out var item))
+            {
                 continue;
+            }
 
             var feature = MapStoredFeatures(item);
+
+            // Exclude unrelated media before making provider calls.
+            if (normalizedMediaType is not null &&
+                feature.MediaType != normalizedMediaType)
+            {
+                continue;
+            }
 
             if (remaining > 0 &&
                 !unavailable.Contains(feature.MediaType))

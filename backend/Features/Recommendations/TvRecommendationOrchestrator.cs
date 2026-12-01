@@ -1,3 +1,4 @@
+
 using System.Security.Cryptography;
 using System.Text;
 using Backend.Constants;
@@ -80,10 +81,11 @@ public sealed class TvRecommendationOrchestrator
             .Distinct()
             .ToArray();
 
-        // STEP 2: Retrieve metadata for interacted media.
+        // STEP 2: Retrieve metadata for interacted TV shows.
         var features = await _metadata.GetMediaFeaturesAsync(
             mediaIds,
-            cancellationToken);
+            cancellationToken,
+            mediaType: "tv");
 
         // Only TV features contribute to the TV preference profile.
         var featureLookup = features
@@ -191,12 +193,17 @@ public sealed class TvRecommendationOrchestrator
             selected.Select(tv => tv.Id).ToArray(),
             cancellationToken);
 
+        // Detailed content metadata is only needed when
+        // the user has relevant content preferences.
         var needsDetails =
             preferredGenres.Length > 0 ||
             profile.PreferredNumberOfSeasons.HasValue ||
             profile.AuthorPreferences.Values.Any(weight => weight > 0) ||
             profile.DirectorPreferences.Values.Any(weight => weight > 0) ||
             profile.StudioPreferences.Values.Any(weight => weight > 0);
+
+        Console.WriteLine(
+            $"[TV Recommendations] Content metadata required: {needsDetails}");
 
         var candidates = new List<RecommendationCandidate>();
 
@@ -210,10 +217,21 @@ public sealed class TvRecommendationOrchestrator
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            // TV details provide both content features and ratings.
-            var details = await GetTvDetailsAsync(
-                tv.Id,
-                cancellationToken);
+            // Use discovery summary ratings when available.
+            var summaryRating = RecommendationRankingService.ConvertTmdbRating(
+                tv.VoteAverage);
+
+            var hasSummaryRatings =
+                tv.VoteCount > 0 &&
+                summaryRating.HasValue;
+
+            // Retrieve details only when needed for content
+            // scoring or when summary ratings are unavailable.
+            var details = needsDetails || !hasSummaryRatings
+                ? await GetTvDetailsAsync(
+                    tv.Id,
+                    cancellationToken)
+                : null;
 
             detailsLookup[tv.Id] = details;
 
@@ -228,88 +246,56 @@ public sealed class TvRecommendationOrchestrator
                     [],
                     []);
 
+            // Prefer detailed ratings when already retrieved.
             var count = details?.VoteCount ?? 0;
 
-            var rating = ConvertTmdbRating(
+            var rating = RecommendationRankingService.ConvertTmdbRating(
                 details?.VoteAverage);
 
-            var externalCount =
-                count > 0 && rating.HasValue
-                    ? count
-                    : 0;
+            // Fall back to discovery summary ratings.
+            // Both sources describe the same TMDB votes,
+            // so they must not be added together.
+            if (count <= 0 || rating is null)
+            {
+                count = tv.VoteCount;
+                rating = summaryRating;
+            }
 
             localReviews.TryGetValue(
                 tv.Id,
                 out var local);
 
-            long totalCount =
-                (long)local.Count + externalCount;
-
-            double ratingSum =
-                local.RatingSum +
-                (double)externalCount *
-                rating.GetValueOrDefault();
-
             candidates.Add(
-                new RecommendationCandidate(
+                RecommendationRankingService.CreateCandidate(
                     featuresForTv,
-                    (int)Math.Min(totalCount, int.MaxValue),
-                    totalCount == 0
-                        ? null
-                        : (float)(ratingSum / totalCount)));
+                    local.Count,
+                    local.RatingSum,
+                    count,
+                    rating));
 
             candidateLookup.Add(
                 featuresForTv.MediaId,
                 tv);
         }
 
-        // STEP 7: Calculate population scoring statistics.
-        int maxReviewCount = candidates.Max(
-            candidate => candidate.ReviewCount);
-
-        var ratedCandidates = candidates
-            .Where(candidate =>
-                candidate.ReviewCount > 0 &&
-                candidate.AverageRating.HasValue)
-            .ToArray();
-
-        float globalAverageRating = 3f;
-
-        if (ratedCandidates.Length > 0)
-        {
-            double totalVotes = ratedCandidates.Sum(
-                candidate => (double)candidate.ReviewCount);
-
-            double weightedRatingSum = ratedCandidates.Sum(
-                candidate =>
-                    (double)candidate.ReviewCount *
-                    candidate.AverageRating!.Value);
-
-            globalAverageRating = Math.Clamp(
-                (float)(weightedRatingSum / totalVotes),
-                1f,
-                5f);
-        }
+        // STEP 7: Construct the recommendation context.
+        var context = RecommendationRankingService.CreateContext(
+            profile,
+            candidates);
 
         Console.WriteLine(
-            $"[TV Recommendations] Maximum vote count: {maxReviewCount}");
+            $"[TV Recommendations] Maximum vote count: " +
+            $"{context.MaxReviewCount}");
 
         Console.WriteLine(
-            $"[TV Recommendations] Global average rating: {globalAverageRating:F2}");
+            $"[TV Recommendations] Global average rating: " +
+            $"{context.GlobalAverageRating:F2}");
 
-        // STEP 8: Run the existing hybrid recommendation engine.
-        var context = new RecommendationContext(
-            Profile: profile,
-            ExcludedMediaIds: new HashSet<Guid>(),
-            MaxReviewCount: maxReviewCount,
-            GlobalAverageRating: globalAverageRating);
-
-        var engine = new HybridRecommendationEngine();
-
-        var ranked = engine.Recommend(
+        // STEP 8: Run the shared hybrid ranking service.
+        var ranked = RecommendationRankingService.Rank(
             context,
             candidates,
-            Math.Min(limit, candidates.Count));
+            limit);
 
         // STEP 9: Convert ranked candidates into API responses.
         var recommendations = ranked.Select(result =>
@@ -385,22 +371,6 @@ public sealed class TvRecommendationOrchestrator
             userId,
             results.Values,
             cancellationToken);
-    }
-
-    // Converts TMDB ratings from 0-10 to 1-5.
-    private static float? ConvertTmdbRating(float? rating)
-    {
-        if (!rating.HasValue ||
-            !float.IsFinite(rating.Value) ||
-            rating.Value <= 0f ||
-            rating.Value > 10f)
-        {
-            return null;
-        }
-
-        return Math.Max(
-            1f,
-            rating.Value / 2f);
     }
 
     private Task<TmdbRecommendationTv?> GetTvDetailsAsync(

@@ -171,77 +171,50 @@ public sealed class RecommendationOrchestrator
 
             // Details and summary describe the same TMDB votes; use only one valid pair.
             var count = details?.VoteCount ?? 0;
-            var rating = ConvertTmdbRating(details?.VoteAverage);
+            var rating = RecommendationRankingService.ConvertTmdbRating(details?.VoteAverage);
+
             if (count <= 0 || rating is null)
             {
                 count = movie.VoteCount;
-                rating = ConvertTmdbRating(movie.VoteAverage);
+
+                rating = RecommendationRankingService.ConvertTmdbRating(
+                    movie.VoteAverage);
             }
 
-            var externalCount = count > 0 && rating.HasValue ? count : 0;
             localReviews.TryGetValue(movie.Id, out var local);
-            long totalCount = (long)local.Count + externalCount;
-            double ratingSum = local.RatingSum + (double)externalCount * rating.GetValueOrDefault();
 
-            candidates.Add(new RecommendationCandidate(featuresForMovie,
-                (int)Math.Min(totalCount, int.MaxValue),
-                totalCount == 0 ? null : (float)(ratingSum / totalCount)));
+            candidates.Add(
+                RecommendationRankingService.CreateCandidate(
+                    featuresForMovie,
+                    local.Count,
+                    local.RatingSum,
+                    count,
+                    rating));
+
             candidateLookup.Add(featuresForMovie.MediaId, movie);
         }
 
-        // STEP 7: Calculate population scoring statistics.
-        int maxReviewCount = candidates.Max(
-            candidate => candidate.ReviewCount);
-
-        var ratedCandidates = candidates
-            .Where(candidate =>
-                candidate.ReviewCount > 0 &&
-                candidate.AverageRating.HasValue)
-            .ToArray();
-
-        float globalAverageRating = 3f;
-
-        if (ratedCandidates.Length > 0)
-        {
-            double totalVotes = ratedCandidates.Sum(
-                candidate => (double)candidate.ReviewCount);
-
-            double weightedRatingSum = ratedCandidates.Sum(
-                candidate =>
-                    (double)candidate.ReviewCount *
-                    candidate.AverageRating!.Value);
-
-            globalAverageRating = (float)(
-                weightedRatingSum / totalVotes);
-
-            globalAverageRating = Math.Clamp(
-                globalAverageRating,
-                1f,
-                5f);
-        }
+        // STEP 7: Construct the recommendation context.
+        var context = RecommendationRankingService.CreateContext(
+            profile,
+            candidates);
 
         Console.WriteLine(
-            $"[Recommendations] Maximum vote count: {maxReviewCount}");
+            $"[Recommendations] Maximum vote count: " +
+            $"{context.MaxReviewCount}");
 
         Console.WriteLine(
-            $"[Recommendations] Global average rating: {globalAverageRating:F2}");
+            $"[Recommendations] Global average rating: " +
+            $"{context.GlobalAverageRating:F2}");
 
-        // STEP 8: Run the original hybrid recommendation engine.
-        var context = new RecommendationContext(
-            Profile: profile,
-            ExcludedMediaIds: new HashSet<Guid>(),
-            MaxReviewCount: maxReviewCount,
-            GlobalAverageRating: globalAverageRating);
-
-        var engine = new HybridRecommendationEngine();
-
-        var ranked = engine.Recommend(
+        // STEP 8: Run the shared hybrid ranking service.
+        var ranked = RecommendationRankingService.Rank(
             context,
             candidates,
-            Math.Min(limit, candidates.Count));
+            limit);
 
         Console.WriteLine(
-            $"[Recommendations] Hybrid engine results: {ranked.Count}");
+        $"[Recommendations] Hybrid engine results: {ranked.Count}");
 
         // STEP 9: Return ranked movies to Explore.
         var recommendations = ranked.Select(result =>
@@ -295,21 +268,6 @@ public sealed class RecommendationOrchestrator
         }
 
         return await _filter.FilterInteractedAsync(userId, results.Values, cancellationToken);
-    }
-
-    // Converts TMDB's 0-10 scale to the 1-5 range
-    // expected by BayesianRatingScorer.
-    private static float? ConvertTmdbRating(float? rating)
-    {
-        if (!rating.HasValue ||
-            !float.IsFinite(rating.Value) ||
-            rating.Value <= 0f ||
-            rating.Value > 10f)
-        {
-            return null;
-        }
-
-        return Math.Max(1f, rating.Value / 2f);
     }
 
     private Task<TmdbRecommendationMovie?> GetMovieDetailsAsync(int movieId, CancellationToken cancellationToken) =>
