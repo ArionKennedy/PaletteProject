@@ -61,15 +61,11 @@ export default function AppTabs() {
           >
             <TabButton>Books</TabButton>
           </TabTrigger>
-
-          <TabTrigger
-            name="my-library"
-            href="/my-library"
-            asChild
-          >
-            <TabButton icon={LibraryBig}>
-              My Library
-            </TabButton>
+          <TabTrigger name="games" href="/games" asChild>
+            <TabButton>Games</TabButton>
+          </TabTrigger>
+          <TabTrigger name="my-library" href="/my-library" asChild>
+            <TabButton icon={LibraryBig}>My Library</TabButton>
           </TabTrigger>
         </CustomTabList>
       </TabList>

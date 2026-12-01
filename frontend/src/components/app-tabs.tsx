@@ -52,6 +52,12 @@ export default function AppTabs() {
         />
       </NativeTabs.Trigger>
 
+      <NativeTabs.Trigger name="games">
+        <NativeTabs.Trigger.Label>Games</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon {...MEDIA_TAB_ICONS.game} />
+      </NativeTabs.Trigger>
+
+
       <NativeTabs.Trigger name="my-library">
         <NativeTabs.Trigger.Label>
           My Library

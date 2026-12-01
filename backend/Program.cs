@@ -8,6 +8,7 @@ using Backend.Features.Recommendations.Endpoints;
 using Backend.Providers;
 using Backend.Providers.Tmdb;
 using Backend.Providers.GoogleBooks;
+using Backend.Providers.Igdb;
 using Backend.Shared.Errors;
 using Microsoft.EntityFrameworkCore;
 using Palette.Api.Data;
@@ -52,7 +53,7 @@ builder.Services.AddApiErrorHandling();
 builder.Services.AddMediaProviders();
 builder.Services.AddTmdbProvider(builder.Configuration);
 builder.Services.AddGoogleBooksProvider(builder.Configuration);
-
+builder.Services.AddIgdbProvider(builder.Configuration);
 builder.Services.AddSearchFeature();
 builder.Services.AddLookupFeature();
 builder.Services.AddLoggingFeature();

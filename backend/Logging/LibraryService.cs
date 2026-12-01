@@ -5,25 +5,22 @@ using Backend.Features.Lookup;
 using Backend.Shared.Errors;
 using Backend.Shared.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Query.Internal;
 using Palette.Api.Data;
 using Palette.Api.Enums;
 using Palette.Api.Models;
 
 namespace Palette.Api.Logging;
 
-public sealed record LibraryPage(
-    IReadOnlyList<MediaSearchResult> Items,
-    int Page,
-    bool HasMore);
-
-public sealed record LibraryCounts(int Movie, int Tv, int Book);
-
+public sealed record LibraryPage(IReadOnlyList<MediaSearchResult> Items, int Page, bool HasMore);
+public sealed record LibraryCounts(int Movie, int Tv, int Book, int Game);
 public sealed record LibraryMembership(bool Saved);
 
 public sealed record LibraryPreviews(
     IReadOnlyList<MediaSearchResult> Movie,
     IReadOnlyList<MediaSearchResult> Tv,
-    IReadOnlyList<MediaSearchResult> Book);
+    IReadOnlyList<MediaSearchResult> Book,
+    IReadOnlyList<MediaSearchResult> Game);
 
 public sealed class LibraryService(
     PaletteDbContext db,
@@ -41,7 +38,8 @@ public sealed class LibraryService(
             .Where(log =>
                 (log.Media.MediaType == MediaType.Movie && log.Media.Movie != null)
                 || (log.Media.MediaType == MediaType.TVShow && log.Media.TvShow != null)
-                || (log.Media.MediaType == MediaType.Book && log.Media.Book != null))
+                || (log.Media.MediaType == MediaType.Book && log.Media.Book != null)
+                || (log.Media.MediaType == MediaType.Game && log.Media.Game != null))
             .GroupBy(log => log.Media.MediaType)
             .Select(group => new
             {
@@ -53,10 +51,8 @@ public sealed class LibraryService(
                 group => group.Count,
                 cancellationToken);
 
-        return new LibraryCounts(
-            counts.GetValueOrDefault(MediaType.Movie),
-            counts.GetValueOrDefault(MediaType.TVShow),
-            counts.GetValueOrDefault(MediaType.Book));
+        return new LibraryCounts(counts.GetValueOrDefault(MediaType.Movie),
+            counts.GetValueOrDefault(MediaType.TVShow), counts.GetValueOrDefault(MediaType.Book), counts.GetValueOrDefault(MediaType.Game));
     }
 
     public async Task<LibraryPage> GetPage(
@@ -87,24 +83,10 @@ public sealed class LibraryService(
         CancellationToken cancellationToken)
     {
         return new LibraryPreviews(
-            await GetItems(
-                userId,
-                MediaConstants.MEDIA_TYPE_MOVIE,
-                0,
-                PreviewSize,
-                cancellationToken),
-            await GetItems(
-                userId,
-                MediaConstants.MEDIA_TYPE_TV,
-                0,
-                PreviewSize,
-                cancellationToken),
-            await GetItems(
-                userId,
-                MediaConstants.MEDIA_TYPE_BOOK,
-                0,
-                PreviewSize,
-                cancellationToken));
+            await GetItems(userId, MediaConstants.MEDIA_TYPE_MOVIE, 0, PreviewSize, cancellationToken),
+            await GetItems(userId, MediaConstants.MEDIA_TYPE_TV, 0, PreviewSize, cancellationToken),
+            await GetItems(userId, MediaConstants.MEDIA_TYPE_BOOK, 0, PreviewSize, cancellationToken),
+            await GetItems(userId, MediaConstants.MEDIA_TYPE_GAME, 0, PreviewSize, cancellationToken));
     }
 
     private Task<List<MediaSearchResult>> GetItems(
@@ -321,47 +303,43 @@ public sealed class LibraryService(
     private IQueryable<LibraryMedia> MediaForType(
         string type) => type switch
     {
-        MediaConstants.MEDIA_TYPE_MOVIE =>
-            db.Movies
-                .Where(movie =>
-                    movie.Media.MediaType == MediaType.Movie)
-                .Select(movie => new LibraryMedia
-                {
-                    MediaId = movie.MediaId,
-                    ExternalId = movie.TmdbMovieId.ToString(),
-                    Title = movie.Media.Title,
-                    ReleaseDate = movie.Media.ReleaseDate,
-                    PosterUrl = movie.Media.PosterUrl
-                }),
-
-        MediaConstants.MEDIA_TYPE_TV =>
-            db.TvShows
-                .Where(tv =>
-                    tv.Media.MediaType == MediaType.TVShow)
-                .Select(tv => new LibraryMedia
-                {
-                    MediaId = tv.MediaId,
-                    ExternalId = tv.TmdbTvId.ToString(),
-                    Title = tv.Media.Title,
-                    ReleaseDate = tv.Media.ReleaseDate,
-                    PosterUrl = tv.Media.PosterUrl
-                }),
-
-        MediaConstants.MEDIA_TYPE_BOOK =>
-            db.Books
-                .Where(book =>
-                    book.Media.MediaType == MediaType.Book)
-                .Select(book => new LibraryMedia
-                {
-                    MediaId = book.MediaId,
-                    ExternalId = book.GoogleBooksId,
-                    Title = book.Media.Title,
-                    ReleaseDate = book.Media.ReleaseDate,
-                    PosterUrl = book.Media.PosterUrl
-                }),
-
-        _ => throw new InvalidRequestException(
-            "Choose movie, tv, or book.")
+        MediaConstants.MEDIA_TYPE_MOVIE => db.Movies.Where(movie => movie.Media.MediaType == MediaType.Movie)
+            .Select(movie => new LibraryMedia
+            {
+                MediaId = movie.MediaId,
+                ExternalId = movie.TmdbMovieId.ToString(),
+                Title = movie.Media.Title,
+                ReleaseDate = movie.Media.ReleaseDate,
+                PosterUrl = movie.Media.PosterUrl
+            }),
+        MediaConstants.MEDIA_TYPE_TV => db.TvShows.Where(tv => tv.Media.MediaType == MediaType.TVShow)
+            .Select(tv => new LibraryMedia
+            {
+                MediaId = tv.MediaId,
+                ExternalId = tv.TmdbTvId.ToString(),
+                Title = tv.Media.Title,
+                ReleaseDate = tv.Media.ReleaseDate,
+                PosterUrl = tv.Media.PosterUrl
+            }),
+        MediaConstants.MEDIA_TYPE_BOOK => db.Books.Where(book => book.Media.MediaType == MediaType.Book)
+            .Select(book => new LibraryMedia
+            {
+                MediaId = book.MediaId,
+                ExternalId = book.GoogleBooksId,
+                Title = book.Media.Title,
+                ReleaseDate = book.Media.ReleaseDate,
+                PosterUrl = book.Media.PosterUrl
+            }),
+        MediaConstants.MEDIA_TYPE_GAME => db.Games.Where(game => game.Media.MediaType == MediaType.Game)
+            .Select(game => new LibraryMedia
+            {
+                MediaId = game.MediaId,
+                ExternalId = game.IgdbGameId.ToString(),
+                Title = game.Media.Title,
+                ReleaseDate = game.Media.ReleaseDate,
+                PosterUrl = game.Media.PosterUrl
+            }),
+        _ => throw new InvalidRequestException("Choose movie, tv, book or game.")
     };
 
     private static string NormalizeId(
@@ -372,21 +350,11 @@ public sealed class LibraryService(
 
         return type switch
         {
-            MediaConstants.MEDIA_TYPE_BOOK
-                when id.Length > 0 => id,
-
-            MediaConstants.MEDIA_TYPE_MOVIE
-                or MediaConstants.MEDIA_TYPE_TV
-                when int.TryParse(
-                    id,
-                    NumberStyles.None,
-                    CultureInfo.InvariantCulture,
-                    out var number)
-                    && number > 0
+            MediaConstants.MEDIA_TYPE_BOOK when id.Length > 0 => id,
+            MediaConstants.MEDIA_TYPE_MOVIE or MediaConstants.MEDIA_TYPE_TV or MediaConstants.MEDIA_TYPE_GAME
+                when int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0
                 => number.ToString(CultureInfo.InvariantCulture),
-
-            _ => throw new InvalidRequestException(
-                "Provide a valid movie, tv, or book ID.")
+            _ => throw new InvalidRequestException("Provide a valid movie, tv, book or game ID.")
         };
     }
 
@@ -437,7 +405,13 @@ public sealed class LibraryService(
                     ISBN = book.ISBN
                 };
                 break;
-
+            case GameLookupResult:
+                media.MediaType = MediaType.Game;
+                media.Game = new Game
+                {
+                    IgdbGameId = int.Parse(externalId, CultureInfo.InvariantCulture)
+                };
+                break;
             default:
                 throw new InvalidOperationException(
                     "Unsupported media details.");
