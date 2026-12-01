@@ -187,7 +187,7 @@ export default function MediaDetailsPage({ metaText, errorTitle, media, error, t
 }
 
 const styles = StyleSheet.create({
-  backButton: { alignSelf: 'flex-start' },
+  backButton: { alignSelf: 'flex-start', flexGrow: 0 },
   backText: { fontSize: 14 },
   centered: {
     flex: 1,
