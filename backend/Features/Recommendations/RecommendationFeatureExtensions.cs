@@ -32,6 +32,7 @@ public static class RecommendationFeatureExtensions
         services.AddScoped<RecommendationOrchestrator>();
         services.AddScoped<TvRecommendationOrchestrator>();
         services.AddScoped<BookRecommendationOrchestrator>();
+        services.AddScoped<RecommendationProfileService>();
 
         return services;
     }

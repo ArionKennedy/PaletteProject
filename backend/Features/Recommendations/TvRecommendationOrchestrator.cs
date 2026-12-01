@@ -1,4 +1,3 @@
-
 using System.Security.Cryptography;
 using System.Text;
 using Backend.Constants;
@@ -8,7 +7,6 @@ using Backend.Features.Recommendations.Discovery;
 using Backend.Providers.Tmdb;
 using Palette.Api.MachineLearning.ContentBased;
 using Palette.Api.MachineLearning.Hybrid;
-using Palette.Api.MachineLearning.ImplicitFeedback;
 
 namespace Backend.Features.Recommendations;
 
@@ -25,7 +23,7 @@ public sealed record RecommendedTv(
 
 public sealed class TvRecommendationOrchestrator
 {
-    private readonly UserInteractionService _interactions;
+    private readonly RecommendationProfileService _profiles;
     private readonly MediaMetadataService _metadata;
     private readonly TvCandidateDiscoveryService _discovery;
     private readonly TvCandidateFilterService _filter;
@@ -33,14 +31,14 @@ public sealed class TvRecommendationOrchestrator
     private readonly ReviewStatisticsService _reviews;
 
     public TvRecommendationOrchestrator(
-        UserInteractionService interactions,
+        RecommendationProfileService profiles,
         MediaMetadataService metadata,
         TvCandidateDiscoveryService discovery,
         TvCandidateFilterService filter,
         TmdbClient tmdb,
         ReviewStatisticsService reviews)
     {
-        _interactions = interactions;
+        _profiles = profiles;
         _metadata = metadata;
         _discovery = discovery;
         _filter = filter;
@@ -54,94 +52,13 @@ public sealed class TvRecommendationOrchestrator
         CancellationToken cancellationToken = default)
     {
         if (userId == Guid.Empty)
-        {
-            throw new ArgumentException(
-                "Invalid user ID.",
-                nameof(userId));
-        }
+            throw new ArgumentException("Invalid user ID.", nameof(userId));
 
         if (limit < 1 || limit > 50)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(limit));
-        }
+            throw new ArgumentOutOfRangeException(nameof(limit));
 
-        Console.WriteLine(
-            "[TV Recommendations] Starting recommendation request.");
-
-        // STEP 1: Retrieve user interactions.
-        var interactions = await _interactions.GetInteractionsAsync(
-            userId,
-            cancellationToken);
-
-        var mediaIds = interactions
-            .OrderByDescending(i => i.OccurredAt)
-            .ThenBy(i => i.MediaId)
-            .Select(i => i.MediaId)
-            .Distinct()
-            .ToArray();
-
-        // STEP 2: Retrieve metadata for interacted TV shows.
-        var features = await _metadata.GetMediaFeaturesAsync(
-            mediaIds,
-            cancellationToken,
-            mediaType: "tv");
-
-        // Only TV features contribute to the TV preference profile.
-        var featureLookup = features
-            .Where(feature => feature.MediaType == "tv")
-            .ToDictionary(feature => feature.MediaId);
-
-        var tvInteractions = interactions
-            .Where(interaction =>
-                featureLookup.ContainsKey(interaction.MediaId))
-            .ToArray();
-
-        Console.WriteLine(
-            $"[TV Recommendations] TV interactions: {tvInteractions.Length}");
-
-        // STEP 3: Calculate interaction weights.
-        var interactionScorer = new InteractionScorer();
-
-        var weightedInteractions =
-            interactionScorer.BuildWeightedInteractions(
-                userId,
-                tvInteractions,
-                featureLookup)
-            .ToList();
-
-        // Include recent TV search selections.
-        var selections =
-            await _interactions.GetRecentTvSelectionsAsync(
-                userId,
-                cancellationToken);
-
-        foreach (var (tvId, occurredAt) in selections)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var details = await GetTvDetailsAsync(
-                tvId,
-                cancellationToken);
-
-            if (details is not null)
-            {
-                weightedInteractions.Add(
-                    new WeightedMediaInteraction(
-                        ToFeatures(tvId, details),
-                        interactionScorer.GetWeight(
-                            InteractionType.SearchSelection,
-                            occurredAt)));
-            }
-        }
-
-        Console.WriteLine(
-            $"[TV Recommendations] Weighted interactions: {weightedInteractions.Count}");
-
-        // STEP 4: Build the TV preference profile.
-        var profile = UserProfileBuilder.Build(
-            userId,
-            weightedInteractions);
+        var profile = await _profiles.BuildTvProfileAsync(
+            userId, cancellationToken);
 
         var preferredGenres = profile.GenrePreferences
             .Where(genre => genre.Value > 0)
@@ -150,11 +67,6 @@ public sealed class TvRecommendationOrchestrator
             .Take(3)
             .ToArray();
 
-        Console.WriteLine(
-            $"[TV Recommendations] Preferred genres: " +
-            $"{string.Join(", ", preferredGenres)}");
-
-        // STEP 5: Discover and filter candidates.
         IReadOnlyList<TmdbTvSummary> selected = [];
 
         if (preferredGenres.Length > 0)
@@ -167,34 +79,21 @@ public sealed class TvRecommendationOrchestrator
                 cancellationToken);
 
             selected = await _filter.FilterInteractedAsync(
-                userId,
-                discovered,
-                cancellationToken);
+                userId, discovered, cancellationToken);
         }
 
-        // Fall back to general TV recommendations.
         if (selected.Count == 0)
-        {
             selected = await GetGeneralCandidatesAsync(
-                userId,
-                cancellationToken);
-        }
+                userId, cancellationToken);
 
         if (selected.Count == 0)
-        {
             return [];
-        }
 
-        Console.WriteLine(
-            $"[TV Recommendations] Selected candidates: {selected.Count}");
-
-        // STEP 6: Retrieve local review statistics.
         var localReviews = await _reviews.GetTvStatisticsAsync(
             selected.Select(tv => tv.Id).ToArray(),
             cancellationToken);
 
-        // Detailed content metadata is only needed when
-        // the user has relevant content preferences.
+        // Determine whether detailed content metadata is needed.
         var needsDetails =
             preferredGenres.Length > 0 ||
             profile.PreferredNumberOfSeasons.HasValue ||
@@ -202,109 +101,70 @@ public sealed class TvRecommendationOrchestrator
             profile.DirectorPreferences.Values.Any(weight => weight > 0) ||
             profile.StudioPreferences.Values.Any(weight => weight > 0);
 
-        Console.WriteLine(
-            $"[TV Recommendations] Content metadata required: {needsDetails}");
-
         var candidates = new List<RecommendationCandidate>();
-
-        var candidateLookup =
-            new Dictionary<Guid, TmdbTvSummary>();
-
-        var detailsLookup =
-            new Dictionary<int, TmdbRecommendationTv?>();
+        var candidateLookup = new Dictionary<Guid, TmdbTvSummary>();
+        var detailsLookup = new Dictionary<int, TmdbRecommendationTv?>();
 
         foreach (var tv in selected)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            // Use discovery summary ratings when available.
-            var summaryRating = RecommendationRankingService.ConvertTmdbRating(
-                tv.VoteAverage);
+            var summaryRating =
+                RecommendationRankingService.ConvertTmdbRating(
+                    tv.VoteAverage);
 
             var hasSummaryRatings =
-                tv.VoteCount > 0 &&
-                summaryRating.HasValue;
+                tv.VoteCount > 0 && summaryRating.HasValue;
 
-            // Retrieve details only when needed for content
-            // scoring or when summary ratings are unavailable.
+            // Only retrieve details when necessary.
             var details = needsDetails || !hasSummaryRatings
-                ? await GetTvDetailsAsync(
-                    tv.Id,
-                    cancellationToken)
+                ? await _metadata.GetTvDetailsAsync(
+                    tv.Id, cancellationToken)
                 : null;
 
             detailsLookup[tv.Id] = details;
 
-            var featuresForTv = needsDetails && details is not null
+            var features = needsDetails && details is not null
                 ? ToFeatures(tv.Id, details)
                 : new MediaFeatures(
                     CreateCandidateId(tv.Id),
-                    "tv",
-                    [],
-                    [],
-                    [],
-                    [],
-                    []);
+                    "tv", [], [], [], [], []);
 
-            // Prefer detailed ratings when already retrieved.
+            // Prefer detailed ratings, falling back to summary ratings.
             var count = details?.VoteCount ?? 0;
-
             var rating = RecommendationRankingService.ConvertTmdbRating(
                 details?.VoteAverage);
 
-            // Fall back to discovery summary ratings.
-            // Both sources describe the same TMDB votes,
-            // so they must not be added together.
             if (count <= 0 || rating is null)
             {
                 count = tv.VoteCount;
                 rating = summaryRating;
             }
 
-            localReviews.TryGetValue(
-                tv.Id,
-                out var local);
+            localReviews.TryGetValue(tv.Id, out var local);
 
             candidates.Add(
                 RecommendationRankingService.CreateCandidate(
-                    featuresForTv,
+                    features,
                     local.Count,
                     local.RatingSum,
                     count,
                     rating));
 
-            candidateLookup.Add(
-                featuresForTv.MediaId,
-                tv);
+            candidateLookup.Add(features.MediaId, tv);
         }
 
-        // STEP 7: Construct the recommendation context.
         var context = RecommendationRankingService.CreateContext(
-            profile,
-            candidates);
+            profile, candidates);
 
-        Console.WriteLine(
-            $"[TV Recommendations] Maximum vote count: " +
-            $"{context.MaxReviewCount}");
-
-        Console.WriteLine(
-            $"[TV Recommendations] Global average rating: " +
-            $"{context.GlobalAverageRating:F2}");
-
-        // STEP 8: Run the shared hybrid ranking service.
         var ranked = RecommendationRankingService.Rank(
-            context,
-            candidates,
-            limit);
+            context, candidates, limit);
 
-        // STEP 9: Convert ranked candidates into API responses.
-        var recommendations = ranked.Select(result =>
+        return ranked.Select(result =>
         {
             var tv = candidateLookup[result.MediaId];
 
-            detailsLookup.TryGetValue(
-                tv.Id,
-                out var details);
+            detailsLookup.TryGetValue(tv.Id, out var details);
 
             return new RecommendedTv(
                 TmdbTvId: tv.Id,
@@ -316,24 +176,8 @@ public sealed class TvRecommendationOrchestrator
                 PopularityScore: result.PopularityScore,
                 RatingQualityScore: result.RatingQualityScore);
         }).ToArray();
-
-        foreach (var recommendation in recommendations.Take(5))
-        {
-            Console.WriteLine(
-                $"[TV Recommendations] {recommendation.Title} | " +
-                $"Final: {recommendation.FinalScore:F3} | " +
-                $"Content: {recommendation.ContentScore?.ToString("F3") ?? "N/A"} | " +
-                $"Popularity: {recommendation.PopularityScore:F3} | " +
-                $"Quality: {recommendation.RatingQualityScore:F3}");
-        }
-
-        Console.WriteLine(
-            $"[TV Recommendations] Returning {recommendations.Length} TV shows.");
-
-        return recommendations;
     }
 
-    // Retrieves popular TV shows for users without preferences.
     private async Task<IReadOnlyList<TmdbTvSummary>>
         GetGeneralCandidatesAsync(
             Guid userId,
@@ -348,38 +192,22 @@ public sealed class TvRecommendationOrchestrator
             var response = await ProviderCallGuard.RunAsync(
                 TmdbConstants.PROVIDER_NAME,
                 () => _tmdb.DiscoverPopularTvAsync(
-                    page,
-                    cancellationToken),
+                    page, cancellationToken),
                 cancellationToken);
 
             foreach (var tv in response.Results)
             {
                 if (tv.Id > 0)
-                {
                     results.TryAdd(tv.Id, tv);
-                }
             }
 
             if (page >= response.TotalPages ||
                 response.Results.Count == 0)
-            {
                 break;
-            }
         }
 
         return await _filter.FilterInteractedAsync(
-            userId,
-            results.Values,
-            cancellationToken);
-    }
-
-    private Task<TmdbRecommendationTv?> GetTvDetailsAsync(
-        int tvId,
-        CancellationToken cancellationToken)
-    {
-        return _metadata.GetTvDetailsAsync(
-            tvId,
-            cancellationToken);
+            userId, results.Values, cancellationToken);
     }
 
     private static MediaFeatures ToFeatures(
@@ -387,17 +215,14 @@ public sealed class TvRecommendationOrchestrator
         TmdbRecommendationTv details)
     {
         return RecommendationContentMapper.Tv(
-            CreateCandidateId(tvId),
-            details);
+            CreateCandidateId(tvId), details);
     }
 
-    // Generates a stable ID unique to the TV provider and media type.
     private static Guid CreateCandidateId(int tmdbId)
     {
         var bytes = SHA256.HashData(
             Encoding.UTF8.GetBytes($"tmdb:tv:{tmdbId}"));
 
-        return new Guid(
-            bytes.AsSpan(0, 16));
+        return new Guid(bytes.AsSpan(0, 16));
     }
 }
