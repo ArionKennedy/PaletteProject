@@ -1,3 +1,4 @@
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -172,7 +173,7 @@ public sealed class UserInteractionService
             .Select(group => new
             {
                 MediaId = group.Key,
-                LoggedDate = group.Max(log => log.LoggedDate)
+                LoggedAt = group.Max(log => log.LoggedAt)
             })
             .ToListAsync(cancellationToken);
 
@@ -183,9 +184,7 @@ public sealed class UserInteractionService
             userId,
             item.MediaId,
             InteractionType.Stored,
-            ToUtcTimestamp(
-                item.LoggedDate.ToDateTime(
-                    TimeOnly.MinValue))));
+            ToUtcTimestamp(item.LoggedAt)));
     }
 
     // Collection membership is another saved-item signal.
@@ -233,7 +232,7 @@ public sealed class UserInteractionService
             .Select(log => new
             {
                 log.MediaId,
-                log.LoggedDate
+                log.LoggedAt
             })
             .ToListAsync(cancellationToken);
 
@@ -244,9 +243,7 @@ public sealed class UserInteractionService
             userId,
             log.MediaId,
             InteractionType.Completed,
-            ToUtcTimestamp(
-                log.LoggedDate.ToDateTime(
-                    TimeOnly.MinValue))));
+            ToUtcTimestamp(log.LoggedAt)));
     }
 
     // Positive ratings strengthen preferences.
