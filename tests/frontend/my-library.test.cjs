@@ -23,6 +23,9 @@ function loadModule(file, modules = {}, globals = {}) {
   return exports;
 }
 
+const loggingConstants = loadModule('constants/logging.ts');
+const { LIBRARY_MESSAGES } = loggingConstants;
+
 function createRenderer(modules = {}) {
   const slots = [];
   let index, effects, dirty, focusCallback, cleanup, currentSubject;
@@ -75,6 +78,7 @@ function createRenderer(modules = {}) {
     },
     '@/hooks/use-theme': { useTheme: () => ({}) },
     '@/lib/theme': { Spacing: { two: 8, three: 16, four: 24 }, BottomTabInset: 0 },
+    '@/constants/logging': loggingConstants,
     '@/constants/moviesConstants': { POSTER_ASPECT_RATIO: 2 / 3 },
     ...modules,
   };
@@ -175,6 +179,7 @@ test('home renders inset category links and separate horizontal cover links, and
     '@/services/library': {
       async getLibraryPreviews() {
         requests++;
+        if (requests === 2) throw new Error(LIBRARY_MESSAGES.loadFailed);
         return { movie: [], tv: [], book: [book], game: [] };
       },
     },
@@ -210,6 +215,16 @@ test('home renders inset category links and separate horizontal cover links, and
   assert.equal(rotations[1].config.reduceMotion, 'system');
   assert.equal(rotations.length, 2);
 
+  const failed = await renderer.render(subject);
+  const [alert] = findNodes(failed, node => node.props.accessibilityRole === 'alert');
+  assert.equal(alert.props.children, LIBRARY_MESSAGES.loadFailed);
+  const [failedHeader] = findNodes(failed, node => node.type === 'PageHeader');
+  assert.equal(failedHeader.props.titleAction.props.disabled, false);
+  failedHeader.props.titleAction.props.onPress();
+  const recovered = await renderer.render(subject);
+  assert.equal(requests, 3);
+  assert.equal(findNodes(recovered, node => node.props.accessibilityRole === 'alert').length, 0);
+
   const cover = coverLink.props.children.props.children;
   const coverSubject = () => cover.type(cover.props);
   const coverView = await renderer.render(coverSubject);
@@ -220,7 +235,7 @@ test('home renders inset category links and separate horizontal cover links, and
   assert.equal(fallback.props.children.props.children, book.title);
 });
 
-test('detail action uses the provided membership, switches immediately, and rolls back on failure', async () => {
+test('detail action uses the provided saved status, switches immediately, and rolls back on failure', async () => {
   const mutations = [];
   const errors = [];
   let reads = 0;
@@ -228,11 +243,11 @@ test('detail action uses the provided membership, switches immediately, and roll
   const renderer = createRenderer({
     'lucide-react-native': { Minus: 'Minus', Plus: 'Plus' },
     '@/services/library': {
-      async getLibraryMembership() {
+      async getLibrarySavedStatus() {
         reads++;
         return { saved: true };
       },
-      setLibraryMembership(...args) {
+      setLibrarySavedStatus(...args) {
         mutations.push(args);
         return new Promise((resolve, reject) => {
           resolveMutation = resolve;
@@ -253,11 +268,11 @@ test('detail action uses the provided membership, switches immediately, and roll
   assert.equal(saving.props.children.type, 'Minus');
   assert.equal(saving.props.disabled, true);
 
-  rejectMutation(new Error('Unable to save'));
+  rejectMutation(new Error(LIBRARY_MESSAGES.updateFailedRetry));
   await attempt;
   const restored = await renderer.render(subject);
   assert.equal(restored.props.children.type, 'Plus');
-  assert.equal(errors.at(-1), 'Unable to save');
+  assert.equal(errors.at(-1), LIBRARY_MESSAGES.updateFailedRetry);
 
   const retry = restored.props.onPress();
   resolveMutation({ saved: true });
@@ -289,11 +304,11 @@ function loadLibraryService({ token = 'clerk-session-token', respond } = {}) {
   });
   const service = {};
   vm.runInNewContext(transpile('library.ts'), {
-    exports: service, AbortController, setTimeout, clearTimeout,
+    exports: service, AbortController, setTimeout, clearTimeout, __DEV__: false,
     require(name) {
       if (name === '@/services/api') return api;
       assert.equal(name, '@/constants/logging');
-      return { LOGGING_REQUEST_TIMEOUT_MS: 10 };
+      return { ...loggingConstants, LOGGING_REQUEST_TIMEOUT_MS: 10 };
     },
   });
   return { ...service, request: () => request };
@@ -312,7 +327,7 @@ test('library list sends the Clerk bearer token and only the requested category 
 
 test('an expired session produces a sign-in error', async () => {
   const service = loadLibraryService({ respond: () => ({ ok: false, status: 401 }) });
-  await assert.rejects(service.getLibraryPreviews(), /Sign in again/);
+  await assert.rejects(service.getLibraryPreviews(), { message: LIBRARY_MESSAGES.signInRequired });
 });
 
 test('a signed-out client cannot manufacture an authenticated request', async () => {
@@ -320,14 +335,30 @@ test('a signed-out client cannot manufacture an authenticated request', async ()
     assert.equal(options.headers.get('Authorization'), null);
     return { ok: false, status: 401 };
   } });
-  await assert.rejects(service.getLibraryPreviews(), /Sign in again/);
+  await assert.rejects(service.getLibraryPreviews(), { message: LIBRARY_MESSAGES.signInRequired });
+});
+
+test('library errors hide native network messages and backend problem details', async () => {
+  const networkFailure = loadLibraryService({ respond: () => {
+    throw new Error('fetch failed: A TLS error caused the secure connection to fail.');
+  } });
+  await assert.rejects(networkFailure.getLibraryPreviews(), { message: LIBRARY_MESSAGES.loadFailed });
+
+  const backendFailure = loadLibraryService({ respond: () => ({
+    ok: false,
+    status: 500,
+    json: async () => ({ detail: 'Internal database error' }),
+  }) });
+  await assert.rejects(backendFailure.setLibrarySavedStatus('book', '42', true), {
+    message: LIBRARY_MESSAGES.updateFailedRetry,
+  });
 });
 
 test('library requests time out and report a useful error', async () => {
   const service = loadLibraryService({ respond: ({ signal }) => new Promise((resolve, reject) => {
     signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
   }) });
-  await assert.rejects(service.getLibraryPreviews(), /request timed out/);
+  await assert.rejects(service.getLibraryPreviews(), { message: LIBRARY_MESSAGES.timedOut });
 });
 
 test('add and remove use authenticated item routes with encoded IDs', async () => {
@@ -335,10 +366,10 @@ test('add and remove use authenticated item routes with encoded IDs', async () =
     ok: true,
     json: async () => ({ saved: method === 'PUT' }),
   }) });
-  assert.equal((await service.setLibraryMembership('book', 'book+id', true)).saved, true);
+  assert.equal((await service.setLibrarySavedStatus('book', 'book+id', true)).saved, true);
   assert.equal(service.request().url, 'https://api.palette.test/api/me/library/book/book%2Bid');
   assert.equal(service.request().options.method, 'PUT');
   assert.equal(service.request().options.headers.get('Authorization'), 'Bearer clerk-session-token');
-  assert.equal((await service.setLibraryMembership('book', 'book+id', false)).saved, false);
+  assert.equal((await service.setLibrarySavedStatus('book', 'book+id', false)).saved, false);
   assert.equal(service.request().options.method, 'DELETE');
 });
