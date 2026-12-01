@@ -21,7 +21,7 @@ You do not need the source code, terminal commands, Expo Go, an Expo account, or
 
 - Search for Movies, TV shows, Books or Games.
 - Browse results with posters and open a title to see information about it.
-- Save titles to My Library and switch them between Watched/Not Watched or Read/Not Read.
+- Save titles to My Library and switch them between Watched/Not Watched, Read/Not Read, or Played/Not Played.
 - Browse My Library by Media type and open saved titles from the preview rows or full lists.
 - Rate saved titles from 1–5 stars, add an optional written review, and edit or remove it later.
 
@@ -45,11 +45,11 @@ Palette is designed around six core features. The current source includes authen
   - Signed-in access to personal library data
 
 - **[Search & Discovery](https://github.com/ArionKennedy/PaletteProject/issues/26)**
-  - Search and view details for movies and TV shows from TMDB and books from Google Books
+  - Search and view details for movies and TV shows from TMDB, books from Google Books, and games from IGDB
   - Modular search structure designed to support additional media types and external APIs
 
 - **[Logging & Archiving](https://github.com/ArionKennedy/PaletteProject/issues/27)**
-  - Add or remove movies, TV shows, and books from their detail pages
+  - Add or remove movies, TV shows, books, and games from their detail pages
   - Browse saved media in My Library by category, swipe through cover previews, and open details from a cover
   - Rate saved titles from 1–5 stars and add an optional written review
   - See [My Library documentation](Docs/logging-and-archiving.md) and [Reviews & Ratings](Docs/logging-and-archiving.md#reviews) for the API and verification steps
@@ -155,8 +155,8 @@ The status below describes the source in this checkout. The Android tester secti
 - GitHub Actions CI for both test suites on pull requests and pushes to `develop` and `master`
 
 **Current Limitations:**
-- Search, lookup, and My Library currently support movies, TV shows, and books.
-- Reviews, custom collections, recommendations, social features, and analytics remain planned.
+- Search, lookup, My Library, and reviews currently support movies, TV shows, books, and games.
+- Custom collections, recommendations, social features, and analytics remain planned.
 - External distribution currently uses an Android APK connected to the deployed backend.
 
 Development progress is tracked through the [Sprint Board](https://github.com/users/ArionKennedy/projects/4).

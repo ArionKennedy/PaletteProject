@@ -1,8 +1,5 @@
-export type GameLookupResult = {
-  externalId: string;
-  saved?: boolean;
-  title: string;
-  releaseDate: string | null;
-  description: string | null;
-  posterUrl: string | null;
+import type { MediaLookupResult } from '@/types/mediaLookupResult';
+
+export type GameLookupResult = MediaLookupResult & {
+    // no extra fields yet
 };

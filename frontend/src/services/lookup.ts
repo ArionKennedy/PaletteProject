@@ -1,8 +1,8 @@
 import { getJson } from '@/services/client';
 import type { MovieLookupResult } from '@/types/movieLookupResult';
-import { TvLookupResult } from '@/types/tvLookupResult';
-import { BookLookupResult } from '@/types/bookLookupResult';
-import { GameLookupResult } from '@/types/gameLookupResult';
+import type { TvLookupResult } from '@/types/tvLookupResult';
+import type { BookLookupResult } from '@/types/bookLookupResult';
+import type { GameLookupResult } from '@/types/gameLookupResult';
 
 
 export function movieLookup(movieId: string, signal?: AbortSignal): Promise<MovieLookupResult> {
