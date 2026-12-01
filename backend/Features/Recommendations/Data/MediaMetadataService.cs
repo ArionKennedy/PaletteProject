@@ -1,4 +1,4 @@
-
+using System.Net;
 using Backend.Constants;
 using Backend.Providers;
 using Backend.Providers.GoogleBooks;
@@ -25,6 +25,8 @@ public sealed class MediaMetadataService
 
     private readonly Dictionary<string, GoogleBooksVolume?>
         _bookDetails = new(StringComparer.Ordinal);
+
+    private bool _tmdbRateLimited;
 
     private const int MaxSavedLookups = 10;
 
@@ -64,6 +66,28 @@ public sealed class MediaMetadataService
             token);
     }
 
+    public Task<TmdbRecommendationMovie?> TryGetMovieDetailsAsync(
+        int movieId,
+        CancellationToken token)
+    {
+        return TryGetTmdbDetailsAsync(
+            _movieDetails,
+            movieId,
+            () => GetMovieDetailsAsync(movieId, token),
+            token);
+    }
+
+    public Task<TmdbRecommendationTv?> TryGetTvDetailsAsync(
+        int tvId,
+        CancellationToken token)
+    {
+        return TryGetTmdbDetailsAsync(
+            _tvDetails,
+            tvId,
+            () => GetTvDetailsAsync(tvId, token),
+            token);
+    }
+
     public async Task<GoogleBooksVolume?> GetBookDetailsAsync(
         string bookId,
         CancellationToken token)
@@ -85,6 +109,43 @@ public sealed class MediaMetadataService
             GoogleBooksConstants.PROVIDER_NAME,
             () => _books.LookupRecommendationBookAsync(bookId, token),
             token);
+    }
+
+    private async Task<TDetails?> TryGetTmdbDetailsAsync<TDetails>(
+        Dictionary<int, TDetails?> cache,
+        int id,
+        Func<Task<TDetails?>> lookup,
+        CancellationToken token)
+        where TDetails : class
+    {
+        token.ThrowIfCancellationRequested();
+
+        // Cached metadata remains available after rate limiting.
+        if (cache.TryGetValue(id, out var cachedDetails))
+            return cachedDetails;
+
+        // Avoid further optional requests after TMDB returns 429.
+        if (_tmdbRateLimited)
+            return null;
+
+        try
+        {
+            return await lookup();
+        }
+        catch (ProviderUnavailableException exception)
+        {
+            token.ThrowIfCancellationRequested();
+
+            if (exception.InnerException is HttpRequestException
+                {
+                    StatusCode: HttpStatusCode.TooManyRequests
+                })
+            {
+                _tmdbRateLimited = true;
+            }
+
+            return null;
+        }
     }
 
     private static async Task<TDetails?>

@@ -1,4 +1,3 @@
-
 using Backend.Constants;
 using Backend.Features.Recommendations.Data;
 using Backend.Features.Recommendations.Discovery;
@@ -78,8 +77,10 @@ public sealed class TvRecommendationOrchestrator(
                 var hasSummaryRatings =
                     tv.VoteCount > 0 && summaryRating.HasValue;
 
+                // Optional metadata failures must not prevent
+                // the remaining candidates from being ranked.
                 var details = needsDetails || !hasSummaryRatings
-                    ? await metadata.GetTvDetailsAsync(tv.Id, token)
+                    ? await metadata.TryGetTvDetailsAsync(tv.Id, token)
                     : null;
 
                 detailsLookup[tv.Id] = details;

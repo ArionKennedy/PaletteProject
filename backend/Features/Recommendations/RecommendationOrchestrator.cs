@@ -1,4 +1,3 @@
-
 using Backend.Constants;
 using Backend.Features.Recommendations.Data;
 using Backend.Features.Recommendations.Discovery;
@@ -68,8 +67,10 @@ public sealed class RecommendationOrchestrator(
             selected,
             async (movie, token) =>
             {
+                // Optional metadata failures must not prevent
+                // the remaining candidates from being ranked.
                 var details = needsDetails
-                    ? await metadata.GetMovieDetailsAsync(movie.Id, token)
+                    ? await metadata.TryGetMovieDetailsAsync(movie.Id, token)
                     : null;
 
                 var candidateId = RecommendationCandidateId.Movie(movie.Id);
