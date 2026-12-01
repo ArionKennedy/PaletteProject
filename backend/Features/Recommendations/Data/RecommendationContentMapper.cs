@@ -1,3 +1,5 @@
+
+using Backend.Providers.GoogleBooks;
 using Backend.Providers.Tmdb;
 using Palette.Api.MachineLearning.ContentBased;
 
@@ -68,6 +70,50 @@ public static class RecommendationContentMapper
                 : stored?.NumberOfSeasons);
     }
 
+    // Maps Google Books metadata into recommendation features.
+    public static MediaFeatures Book(
+        Guid id,
+        GoogleBooksVolume details,
+        MediaFeatures? stored = null)
+    {
+        var info = details.VolumeInfo;
+
+        var genres = BookGenres(info.Categories);
+        var authors = Names(info.Authors);
+        var publishers = Names([info.Publisher]);
+
+        return new MediaFeatures(
+            id,
+            "book",
+            Genres: genres.Length > 0
+                ? genres
+                : stored?.Genres ?? [],
+            Authors: authors.Length > 0
+                ? authors
+                : stored?.Authors ?? [],
+            Directors: [],
+            Studios: [],
+            Publishers: publishers.Length > 0
+                ? publishers
+                : stored?.Publishers ?? [],
+            PageCount: info.PageCount is > 0
+                ? info.PageCount
+                : stored?.PageCount);
+    }
+
+    // Normalizes hierarchical Google Books categories.
+    private static string[] BookGenres(
+        IEnumerable<string>? categories)
+    {
+        return Names(
+            categories?.SelectMany(category =>
+                category.Split(
+                    '/',
+                    StringSplitOptions.RemoveEmptyEntries |
+                    StringSplitOptions.TrimEntries)));
+    }
+
+    // Removes empty and duplicate metadata values.
     internal static string[] Names(
         IEnumerable<string?>? names) =>
         names?

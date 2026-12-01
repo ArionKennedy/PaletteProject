@@ -24,9 +24,14 @@ public static class RecommendationFeatureExtensions
         services.AddScoped<TvCandidateDiscoveryService>();
         services.AddScoped<TvCandidateFilterService>();
 
+        // Book candidate services.
+        services.AddScoped<BookCandidateDiscoveryService>();
+        services.AddScoped<BookCandidateFilterService>();
+
         // Recommendation orchestrators.
         services.AddScoped<RecommendationOrchestrator>();
         services.AddScoped<TvRecommendationOrchestrator>();
+        services.AddScoped<BookRecommendationOrchestrator>();
 
         return services;
     }

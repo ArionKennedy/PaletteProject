@@ -1,4 +1,3 @@
-
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -27,6 +26,9 @@ public sealed class MediaMetadataService
 
     private readonly Dictionary<int, TmdbRecommendationTv?>
         _tvDetails = new();
+
+    private readonly Dictionary<string, GoogleBooksVolume?>
+        _bookDetails = new(StringComparer.Ordinal);
 
     private const int MaxSavedLookups = 10;
 
@@ -82,6 +84,37 @@ public sealed class MediaMetadataService
                 token);
 
             _tvDetails.Add(tvId, details);
+        }
+
+        return details;
+    }
+
+    // Retrieves and caches book recommendation metadata.
+    public async Task<GoogleBooksVolume?> GetBookDetailsAsync(
+        string bookId,
+        CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+
+        if (string.IsNullOrWhiteSpace(bookId))
+        {
+            throw new ArgumentException(
+                "A book ID is required.",
+                nameof(bookId));
+        }
+
+        bookId = bookId.Trim();
+
+        if (!_bookDetails.TryGetValue(bookId, out var details))
+        {
+            details = await ProviderCallGuard.RunAsync(
+                GoogleBooksConstants.PROVIDER_NAME,
+                () => _books.LookupRecommendationBookAsync(
+                    bookId,
+                    token),
+                token);
+
+            _bookDetails.Add(bookId, details);
         }
 
         return details;
@@ -212,18 +245,40 @@ public sealed class MediaMetadataService
                     {
                         remaining--;
 
-                        var authors = await ProviderCallGuard.RunAsync(
-                            GoogleBooksConstants.PROVIDER_NAME,
-                            () => _books.LookupRecommendationAuthorsAsync(
-                                book.GoogleBooksId,
-                                cancellationToken),
-                            cancellationToken);
-
-                        feature = feature with
+                        if (normalizedMediaType == "book")
                         {
-                            Authors = RecommendationContentMapper.Names(
-                                authors)
-                        };
+                            // Retrieve full metadata for
+                            // book-specific recommendations.
+                            var details = await GetBookDetailsAsync(
+                                book.GoogleBooksId,
+                                cancellationToken);
+
+                            if (details is not null)
+                            {
+                                feature = RecommendationContentMapper.Book(
+                                    id,
+                                    details,
+                                    feature);
+                            }
+                        }
+                        else
+                        {
+                            // Preserve existing author enrichment
+                            // for mixed-media recommendations.
+                            var authors = await ProviderCallGuard.RunAsync(
+                                GoogleBooksConstants.PROVIDER_NAME,
+                                () => _books.LookupRecommendationAuthorsAsync(
+                                    book.GoogleBooksId,
+                                    cancellationToken),
+                                cancellationToken);
+
+                            feature = feature with
+                            {
+                                Authors =
+                                    RecommendationContentMapper.Names(
+                                        authors)
+                            };
+                        }
                     }
                 }
                 catch (ProviderUnavailableException)
