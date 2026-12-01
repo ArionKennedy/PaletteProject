@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Link, Stack, type Href } from 'expo-router';
@@ -29,6 +29,10 @@ export default function MediaDetailsPage({ metaText, errorTitle, media, shareabl
   const [libraryError, setLibraryError] = useState<string | null>(null);
   const [isSaved, setIsSaved] = useState(shareable ?? false);
   const [sharing, setSharing] = useState(false);
+
+  useEffect(() => {
+    if (shareable !== undefined) setIsSaved(shareable);
+  }, [shareable]);
 
   if (error) {
     return (
