@@ -299,6 +299,52 @@ public sealed class LibraryTests : IAsyncLifetime
         Assert.Empty(previews.Tv);
     }
 
+    [Fact]
+    public async Task LibraryListAndPreviewsOrderSameDayLogsByTime()
+    {
+        using var viewer = await NewUserClient();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PaletteDbContext>();
+        var userId = await db.Users.Where(user => user.ClerkId == viewer.UserId)
+            .Select(user => user.UserId).SingleAsync();
+        var morning = new DateTime(2026, 11, 19, 9, 0, 0, DateTimeKind.Utc);
+        var evening = morning.AddHours(8);
+
+        // If the time is ignored, the MediaId tie-breaker puts the morning book first.
+        var bookIds = new[] { Guid.NewGuid(), Guid.NewGuid() }.Order().ToArray();
+        var morningBook = $"same-day-{bookIds[0]:N}";
+        var eveningBook = $"same-day-{bookIds[1]:N}";
+        foreach (var (mediaId, externalId, loggedAt) in new[]
+        {
+            (bookIds[0], morningBook, morning),
+            (bookIds[1], eveningBook, evening),
+        })
+        {
+            mediaIds.Add(mediaId);
+            db.Media.Add(new Media
+            {
+                MediaId = mediaId,
+                Title = externalId,
+                MediaType = MediaType.Book,
+                Book = new Book { GoogleBooksId = externalId }
+            });
+            db.UserMediaLogs.Add(new UserMediaLog
+            {
+                UserId = userId,
+                MediaId = mediaId,
+                LoggedAt = loggedAt
+            });
+        }
+        await db.SaveChangesAsync();
+
+        var list = await viewer.Client.GetFromJsonAsync<LibraryPage>("/api/me/library/book");
+        var previews = await viewer.Client.GetFromJsonAsync<LibraryPreviews>("/api/me/library/previews");
+
+        var expected = new[] { eveningBook, morningBook };
+        Assert.Equal(expected, list!.Items.Select(item => item.ExternalId).ToArray());
+        Assert.Equal(expected, previews!.Book.Select(item => item.ExternalId).ToArray());
+    }
+
     private async Task<Guid> SeedExistingBook(PaletteDbContext db, string externalId, string? posterUrl)
     {
         var mediaId = Guid.NewGuid();
