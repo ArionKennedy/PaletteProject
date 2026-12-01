@@ -22,24 +22,21 @@ public sealed class TvRecommendationOrchestrator
 {
     private readonly RecommendationProfileService _profiles;
     private readonly MediaMetadataService _metadata;
-    private readonly TvCandidateDiscoveryService _discovery;
+    private readonly TmdbCandidateDiscoveryService _discovery;
     private readonly RecommendationCandidateFilterService _filter;
-    private readonly TmdbClient _tmdb;
     private readonly ReviewStatisticsService _reviews;
 
     public TvRecommendationOrchestrator(
         RecommendationProfileService profiles,
         MediaMetadataService metadata,
-        TvCandidateDiscoveryService discovery,
+        TmdbCandidateDiscoveryService discovery,
         RecommendationCandidateFilterService filter,
-        TmdbClient tmdb,
         ReviewStatisticsService reviews)
     {
         _profiles = profiles;
         _metadata = metadata;
         _discovery = discovery;
         _filter = filter;
-        _tmdb = tmdb;
         _reviews = reviews;
     }
 
@@ -66,7 +63,7 @@ public sealed class TvRecommendationOrchestrator
         {
             var discovered = await ProviderCallGuard.RunAsync(
                 TmdbConstants.PROVIDER_NAME,
-                () => _discovery.DiscoverAsync(
+                () => _discovery.DiscoverTvAsync(
                     preferredGenres,
                     cancellationToken: cancellationToken),
                 cancellationToken);
@@ -163,30 +160,12 @@ public sealed class TvRecommendationOrchestrator
             Guid userId,
             CancellationToken cancellationToken)
     {
-        var results = new Dictionary<int, TmdbTvSummary>();
-
-        for (int page = 1; page <= 5; page++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var response = await ProviderCallGuard.RunAsync(
-                TmdbConstants.PROVIDER_NAME,
-                () => _tmdb.DiscoverPopularTvAsync(
-                    page, cancellationToken),
-                cancellationToken);
-
-            foreach (var tv in response.Results)
-            {
-                if (tv.Id > 0)
-                    results.TryAdd(tv.Id, tv);
-            }
-
-            if (page >= response.TotalPages ||
-                response.Results.Count == 0)
-                break;
-        }
+        var discovered = await ProviderCallGuard.RunAsync(
+            TmdbConstants.PROVIDER_NAME,
+            () => _discovery.DiscoverGeneralTvAsync(cancellationToken),
+            cancellationToken);
 
         return await _filter.FilterTvAsync(
-            userId, results.Values, cancellationToken);
+            userId, discovered, cancellationToken);
     }
 }

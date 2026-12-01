@@ -23,24 +23,21 @@ public sealed class RecommendationOrchestrator
 {
     private readonly RecommendationProfileService _profiles;
     private readonly MediaMetadataService _metadata;
-    private readonly MovieCandidateDiscoveryService _discovery;
+    private readonly TmdbCandidateDiscoveryService _discovery;
     private readonly RecommendationCandidateFilterService _filter;
-    private readonly TmdbClient _tmdb;
     private readonly ReviewStatisticsService _reviews;
 
     public RecommendationOrchestrator(
         RecommendationProfileService profiles,
         MediaMetadataService metadata,
-        MovieCandidateDiscoveryService discovery,
+        TmdbCandidateDiscoveryService discovery,
         RecommendationCandidateFilterService filter,
-        TmdbClient tmdb,
         ReviewStatisticsService reviews)
     {
         _profiles = profiles;
         _metadata = metadata;
         _discovery = discovery;
         _filter = filter;
-        _tmdb = tmdb;
         _reviews = reviews;
     }
 
@@ -67,7 +64,7 @@ public sealed class RecommendationOrchestrator
         {
             var discovered = await ProviderCallGuard.RunAsync(
                 TmdbConstants.PROVIDER_NAME,
-                () => _discovery.DiscoverAsync(
+                () => _discovery.DiscoverMoviesAsync(
                     preferredGenres,
                     cancellationToken: cancellationToken),
                 cancellationToken);
@@ -148,28 +145,12 @@ public sealed class RecommendationOrchestrator
             Guid userId,
             CancellationToken cancellationToken)
     {
-        var results = new Dictionary<int, TmdbMovieSummary>();
-
-        for (int page = 1; page <= 5; page++)
-        {
-            var response = await ProviderCallGuard.RunAsync(
-                TmdbConstants.PROVIDER_NAME,
-                () => _tmdb.DiscoverPopularMoviesAsync(
-                    page, cancellationToken),
-                cancellationToken);
-
-            foreach (var movie in response.Results)
-            {
-                if (movie.Id > 0)
-                    results.TryAdd(movie.Id, movie);
-            }
-
-            if (page >= response.TotalPages ||
-                response.Results.Count == 0)
-                break;
-        }
+        var discovered = await ProviderCallGuard.RunAsync(
+            TmdbConstants.PROVIDER_NAME,
+            () => _discovery.DiscoverGeneralMoviesAsync(cancellationToken),
+            cancellationToken);
 
         return await _filter.FilterMoviesAsync(
-            userId, results.Values, cancellationToken);
+            userId, discovered, cancellationToken);
     }
 }

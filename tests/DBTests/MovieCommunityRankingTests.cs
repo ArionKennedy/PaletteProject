@@ -65,22 +65,16 @@ public class MovieCommunityRankingTests
     private static PaletteDbContext CreateDatabase() => new(new DbContextOptionsBuilder<PaletteDbContext>()
         .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
 
-    private static RecommendationOrchestrator Engine(
-    PaletteDbContext db, HttpClient http)
+    private static RecommendationOrchestrator Engine(PaletteDbContext db, HttpClient http)
     {
         var tmdb = new TmdbClient(http);
-
-        var metadata = new MediaMetadataService(
-            db, tmdb, new GoogleBooksClient(http));
-
+        var metadata = new MediaMetadataService(db, tmdb, new GoogleBooksClient(http));
         var interactions = new UserInteractionService(db);
 
         return new RecommendationOrchestrator(
-            new RecommendationProfileService(interactions, metadata),
-            metadata,
-            new MovieCandidateDiscoveryService(tmdb),
+            new RecommendationProfileService(interactions, metadata),metadata,
+            new TmdbCandidateDiscoveryService(tmdb),
             new RecommendationCandidateFilterService(db),
-            tmdb,
             new ReviewStatisticsService(db));
     }
 

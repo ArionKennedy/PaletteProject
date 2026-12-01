@@ -1,3 +1,4 @@
+
 using Backend.Features.Recommendations.Data;
 using Backend.Features.Recommendations.Discovery;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,10 +17,9 @@ public static class RecommendationFeatureExtensions
         services.AddScoped<SearchInteractionService>();
         services.AddScoped<RecommendationProfileService>();
         services.AddScoped<RecommendationCandidateFilterService>();
-        
-        // Candidate discovery services.
-        services.AddScoped<MovieCandidateDiscoveryService>();
-        services.AddScoped<TvCandidateDiscoveryService>();
+
+        // Provider-specific candidate discovery.
+        services.AddScoped<TmdbCandidateDiscoveryService>();
         services.AddScoped<BookCandidateDiscoveryService>();
 
         // Recommendation orchestrators.

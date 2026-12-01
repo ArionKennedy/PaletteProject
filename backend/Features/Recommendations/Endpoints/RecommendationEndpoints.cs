@@ -1,4 +1,6 @@
+
 using Backend.Features.Users;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Palette.Api.Data;
 
@@ -9,108 +11,63 @@ public static class RecommendationEndpoints
     public static IEndpointRouteBuilder MapRecommendationEndpoints(
         this IEndpointRouteBuilder app)
     {
-        // Movie recommendations.
-        app.MapGet(
+        MapRecommendation<RecommendationOrchestrator, RecommendedMovie>(
+            app,
             "/api/recommendations/movies",
-            GetMovieRecommendationsAsync
-        )
-        .WithTags("Recommendations")
-        .RequireAuthorization()
-        .Produces<IReadOnlyList<RecommendedMovie>>(
-            StatusCodes.Status200OK)
-        .ProducesProblem(StatusCodes.Status400BadRequest)
-        .ProducesProblem(StatusCodes.Status401Unauthorized)
-        .ProducesProblem(StatusCodes.Status404NotFound)
-        .ProducesProblem(StatusCodes.Status502BadGateway);
+            (orchestrator, userId, limit, token) =>
+                orchestrator.RecommendMoviesAsync(userId, limit, token));
 
-        // TV recommendations.
-        app.MapGet(
+        MapRecommendation<TvRecommendationOrchestrator, RecommendedTv>(
+            app,
             "/api/recommendations/tv",
-            GetTvRecommendationsAsync
-        )
-        .WithTags("Recommendations")
-        .RequireAuthorization()
-        .Produces<IReadOnlyList<RecommendedTv>>(
-            StatusCodes.Status200OK)
-        .ProducesProblem(StatusCodes.Status400BadRequest)
-        .ProducesProblem(StatusCodes.Status401Unauthorized)
-        .ProducesProblem(StatusCodes.Status404NotFound)
-        .ProducesProblem(StatusCodes.Status502BadGateway);
+            (orchestrator, userId, limit, token) =>
+                orchestrator.RecommendTvAsync(userId, limit, token));
 
-        // Book recommendations.
-        app.MapGet(
+        MapRecommendation<BookRecommendationOrchestrator, RecommendedBook>(
+            app,
             "/api/recommendations/books",
-            GetBookRecommendationsAsync
-        )
-        .WithTags("Recommendations")
-        .RequireAuthorization()
-        .Produces<IReadOnlyList<RecommendedBook>>(
-            StatusCodes.Status200OK)
-        .ProducesProblem(StatusCodes.Status400BadRequest)
-        .ProducesProblem(StatusCodes.Status401Unauthorized)
-        .ProducesProblem(StatusCodes.Status404NotFound)
-        .ProducesProblem(StatusCodes.Status502BadGateway);
+            (orchestrator, userId, limit, token) =>
+                orchestrator.RecommendBooksAsync(userId, limit, token));
 
         return app;
     }
 
-    // Retrieves personalized movie recommendations.
-    private static async Task<IResult> GetMovieRecommendationsAsync(
-        int? limit,
-        UserService userService,
-        PaletteDbContext dbContext,
-        RecommendationOrchestrator orchestrator,
-        CancellationToken cancellationToken)
+    private static void MapRecommendation<TOrchestrator, TResult>(
+        IEndpointRouteBuilder app,
+        string route,
+        Func<TOrchestrator, Guid, int, CancellationToken,
+            Task<IReadOnlyList<TResult>>> recommend)
+        where TOrchestrator : class
     {
-        int requestedLimit = limit ?? 20;
-
-        if (requestedLimit < 1 || requestedLimit > 50)
-        {
-            return Results.BadRequest(new
-            {
-                error = "Limit must be between 1 and 50."
-            });
-        }
-
-        // Retrieve the authenticated Clerk user.
-        var clerkId = userService.GetCurrentClerkId();
-
-        if (string.IsNullOrWhiteSpace(clerkId))
-        {
-            return Results.Unauthorized();
-        }
-
-        // Resolve Clerk identity to the local Palette user ID.
-        var userId = await dbContext.Users
-            .AsNoTracking()
-            .Where(user => user.ClerkId == clerkId)
-            .Select(user => (Guid?)user.UserId)
-            .SingleOrDefaultAsync(cancellationToken);
-
-        if (userId is null)
-        {
-            return Results.NotFound(new
-            {
-                error = "Authenticated user was not found."
-            });
-        }
-
-        // Execute the movie recommendation orchestrator.
-        var recommendations =
-            await orchestrator.RecommendMoviesAsync(
-                userId.Value,
-                requestedLimit,
-                cancellationToken);
-
-        return Results.Ok(recommendations);
+        app.MapGet(route,
+            (
+                int? limit,
+                [FromServices] UserService userService,
+                [FromServices] PaletteDbContext dbContext,
+                [FromServices] TOrchestrator orchestrator,
+                CancellationToken cancellationToken
+            ) => GetRecommendationsAsync(
+                limit,
+                userService,
+                dbContext,
+                (userId, requestedLimit, token) =>
+                    recommend(orchestrator, userId, requestedLimit, token),
+                cancellationToken))
+            .WithTags("Recommendations")
+            .RequireAuthorization()
+            .Produces<IReadOnlyList<TResult>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status502BadGateway);
     }
 
-    // Retrieves personalized TV recommendations.
-    private static async Task<IResult> GetTvRecommendationsAsync(
+    private static async Task<IResult> GetRecommendationsAsync<TResult>(
         int? limit,
         UserService userService,
         PaletteDbContext dbContext,
-        TvRecommendationOrchestrator orchestrator,
+        Func<Guid, int, CancellationToken,
+            Task<IReadOnlyList<TResult>>> recommend,
         CancellationToken cancellationToken)
     {
         int requestedLimit = limit ?? 20;
@@ -123,15 +80,11 @@ public static class RecommendationEndpoints
             });
         }
 
-        // Retrieve the authenticated Clerk user.
         var clerkId = userService.GetCurrentClerkId();
 
         if (string.IsNullOrWhiteSpace(clerkId))
-        {
             return Results.Unauthorized();
-        }
 
-        // Resolve Clerk identity to the local Palette user ID.
         var userId = await dbContext.Users
             .AsNoTracking()
             .Where(user => user.ClerkId == clerkId)
@@ -146,63 +99,10 @@ public static class RecommendationEndpoints
             });
         }
 
-        // Execute the TV recommendation orchestrator.
-        var recommendations =
-            await orchestrator.RecommendTvAsync(
-                userId.Value,
-                requestedLimit,
-                cancellationToken);
-
-        return Results.Ok(recommendations);
-    }
-
-    // Retrieves personalized book recommendations.
-    private static async Task<IResult> GetBookRecommendationsAsync(
-        int? limit,
-        UserService userService,
-        PaletteDbContext dbContext,
-        BookRecommendationOrchestrator orchestrator,
-        CancellationToken cancellationToken)
-    {
-        int requestedLimit = limit ?? 20;
-
-        if (requestedLimit < 1 || requestedLimit > 50)
-        {
-            return Results.BadRequest(new
-            {
-                error = "Limit must be between 1 and 50."
-            });
-        }
-
-        // Retrieve the authenticated Clerk user.
-        var clerkId = userService.GetCurrentClerkId();
-
-        if (string.IsNullOrWhiteSpace(clerkId))
-        {
-            return Results.Unauthorized();
-        }
-
-        // Resolve Clerk identity to the local Palette user ID.
-        var userId = await dbContext.Users
-            .AsNoTracking()
-            .Where(user => user.ClerkId == clerkId)
-            .Select(user => (Guid?)user.UserId)
-            .SingleOrDefaultAsync(cancellationToken);
-
-        if (userId is null)
-        {
-            return Results.NotFound(new
-            {
-                error = "Authenticated user was not found."
-            });
-        }
-
-        // Execute the book recommendation orchestrator.
-        var recommendations =
-            await orchestrator.RecommendBooksAsync(
-                userId.Value,
-                requestedLimit,
-                cancellationToken);
+        var recommendations = await recommend(
+            userId.Value,
+            requestedLimit,
+            cancellationToken);
 
         return Results.Ok(recommendations);
     }
