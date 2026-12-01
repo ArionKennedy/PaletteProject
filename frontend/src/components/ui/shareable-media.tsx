@@ -1,78 +1,72 @@
-import React, { useRef, useEffect, useState } from 'react';
-import {View, StyleSheet, Text, TouchableOpacity, Platform, Linking} from 'react-native';
+import React, { useRef, forwardRef, useImperativeHandle } from 'react';
+import { View, StyleSheet, Text, Share } from 'react-native';
+import { Image } from 'expo-image';
 import { captureRef } from 'react-native-view-shot';
-import Share from 'react-native-share';
+import { useTheme } from '@/hooks/use-theme';
 
-const ShareableReactImage = () => {
-  const viewRef = useRef(null);
-
-
-  const shareImage = async () => {
-    try {
-      const uri = await captureRef(viewRef, {
-        format: 'png',
-        quality: 0.7,
-      });
-      await Share.open({url : uri});
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  return (
-    <View>
-      <View style={{ padding: 20, alignItems: 'center' }} ref={viewRef}>
-        <Text
-          style={{
-            fontSize: 20,
-            fontWeight: '600',
-            textAlign: 'center',
-            paddingBottom: 20,
-          }}>
-          Don't be a dummy!
-        </Text>
-        <View style={styles.dummy}></View>
-        <Text
-          style={{
-            fontSize: 26,
-            fontWeight: '700',
-            textAlign: 'center',
-            paddingTop: 20,
-          }}>
-          LEARN REACT NATIVE
-        </Text>
-      </View>
-      <TouchableOpacity style={{ marginTop: 30 }} onPress={shareImage}>
-        <Text
-          style={{
-            fontSize: 20,
-            fontWeight: '700',
-            textAlign: 'center',
-            color: 'red',
-          }}>
-        </Text>
-      </TouchableOpacity>
-    </View>
-  );
+export type ShareableMediaRef = {
+  share: () => Promise<void>;
 };
 
-export default ShareableReactImage;
+type ShareableMediaProps = {
+  title: string;
+  posterUrl?: string | null;
+};
 
-const styles = ({
-  dummy: {
-    width: 0,
-    height: 0,
-    borderTopWidth: 120,
-    borderTopColor: 'yellow',
-    borderLeftColor: 'black',
-    borderLeftWidth: 120,
-    borderRightColor: 'black',
-    borderRightWidth: 120,
-    borderBottomColor: 'yellow',
-    borderBottomWidth: 120,
-    borderTopLeftRadius: 120,
-    borderTopRightRadius: 120,
-    borderBottomRightRadius: 120,
-    borderBottomLeftRadius: 120,
+const ShareableMedia = forwardRef<ShareableMediaRef, ShareableMediaProps>(
+  ({ title, posterUrl }, ref) => {
+    const viewRef = useRef<View>(null);
+    const theme = useTheme();
+    const imageLoadedRef = useRef(!posterUrl);
+    const pendingShareRef = useRef<(() => void) | null>(null);
+
+    useImperativeHandle(ref, () => ({
+      share: async () => {
+        try {
+          if (!imageLoadedRef.current) {
+            await new Promise<void>(resolve => { pendingShareRef.current = resolve; });
+          }
+          const uri = await captureRef(viewRef, { format: 'png', quality: 0.7 });
+          await Share.share({ url: uri, title });
+        } catch (err) {
+          console.error(err);
+        }
+      },
+    }));
+
+    const handleImageLoad = () => {
+      imageLoadedRef.current = true;
+      pendingShareRef.current?.();
+      pendingShareRef.current = null;
+    };
+
+    return (
+      <View ref={viewRef} collapsable={false} style={[styles.card, { backgroundColor: theme.background }]}>
+        {posterUrl && (
+          <Image source={{ uri: posterUrl }} style={styles.poster} contentFit="cover" onLoad={handleImageLoad} />
+        )}
+        <Text style={[styles.title, { color: theme.text }]}>{title}</Text>
+      </View>
+    );
+  }
+);
+
+export default ShareableMedia;
+
+const styles = StyleSheet.create({
+  card: {
+    padding: 20,
+    alignItems: 'center',
+  },
+  poster: {
+    width: 150,
+    height: 225,
+    borderRadius: 8,
+    marginBottom: 12,
+  },
+  title: {
+    fontSize: 20,
+    fontWeight: '700',
+    textAlign: 'center',
   },
 });
