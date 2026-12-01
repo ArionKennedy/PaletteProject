@@ -3,6 +3,7 @@ using Backend.Constants;
 using Backend.Shared.Errors;
 using Backend.Shared.Models;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Palette.Api.Data;
 using Palette.Api.Models;
 
@@ -51,7 +52,24 @@ public sealed class ReviewService(PaletteDbContext db)
                 Body = body,
                 CreatedAt = DateTime.UtcNow
             };
-            db.Reviews.Add(review);
+            try
+            {
+                db.Reviews.Add(review);
+                await db.SaveChangesAsync(cancellationToken);
+                return new MediaReview(review.Body, review.Rating);
+            }
+            catch (DbUpdateException exception) when (IsReviewUniqueViolation(exception))
+            {
+                db.Entry(review!).State = EntityState.Detached;
+
+                review = await FindReview(userId, mediaId, cancellationToken);
+                if (review is null)
+                {
+                    throw;
+                }
+                review.Rating = rating;
+                review.Body = body;
+            }
         }
         else
         {
@@ -75,6 +93,13 @@ public sealed class ReviewService(PaletteDbContext db)
             await db.SaveChangesAsync(cancellationToken);
         }
     }
+
+    private static bool IsReviewUniqueViolation(DbUpdateException exception) =>
+        exception.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: "IX_REVIEWS_UserId_MediaId"
+        };
 
     private Task<Review?> FindReview(Guid userId, Guid mediaId, CancellationToken cancellationToken) =>
         db.Reviews
