@@ -31,7 +31,12 @@ async function requestReview<T>(
     }
     if (!response.ok) {
       const problem: { detail?: string; message?: string } | null = await response.json().catch(() => null);
-      throw new Error(problem?.detail ?? problem?.message ?? 'Could not update your rating or review. Please try again.');
+      if (method === 'GET'){
+        throw new Error('Could not load your reviews for this title. Please try again.');
+      }
+      else{
+        throw new Error('Could not update your review. Please try again.');
+      }
     }
 
     if (method === 'DELETE' || response.status === 204) return undefined as T;

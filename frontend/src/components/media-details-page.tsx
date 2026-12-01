@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Link, Stack, type Href } from 'expo-router';
@@ -49,26 +49,33 @@ export default function MediaDetailsPage({ metaText, errorTitle, media, error, t
   const [reviewLoading, setReviewLoading] = useState(true);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const reviewRequest = useRef(0);
+
+  const loadReview = useCallback(async () => {
+    if (!externalId) return;
+
+    const request = ++reviewRequest.current;
+    setReview(null);
+    setReviewLoading(true);
+    setReviewError(null);
+
+    try {
+      const result = await getReview(type, externalId);
+      if (request !== reviewRequest.current) return;
+      setReview(result);
+    } catch (problem) {
+      if (request !== reviewRequest.current) return;
+      setReviewError(problem instanceof Error ? problem.message : 'Could not load your rating or review.');
+    } finally {
+      if (request === reviewRequest.current) setReviewLoading(false);
+    }
+  }, [type, externalId]);
 
   useEffect(() => {
     if (!externalId) return;
-
-    let active = true;
-    getReview(type, externalId)
-      .then(result => {
-        if (!active) return;
-        setReview(result);
-      })
-      .catch((problem: unknown) => {
-        if (!active) return;
-        setReviewError(problem instanceof Error ? problem.message : 'Could not load your rating or review.');
-      })
-      .finally(() => {
-        if (active) setReviewLoading(false);
-      });
-
-    return () => { active = false; };
-  }, [type, externalId]);
+    void loadReview();
+    return () => { reviewRequest.current += 1; };
+  }, [externalId, loadReview]);
 
   if (error) {
     return (
@@ -134,13 +141,30 @@ export default function MediaDetailsPage({ metaText, errorTitle, media, error, t
         type={type}
         externalId={media.externalId}
         initialSaved={media.saved}
-        showRateButton={!review}
+        showRateButton={!review && !reviewLoading && !reviewError}
         loading={reviewLoading}
         onOpenEditor={() => setReviewOpen(true)}
       />
 
       {reviewError && (
-        <Text accessibilityRole="alert" style={{ color: theme.textSecondary }}>{reviewError}</Text>
+        <View style={styles.reviewError}>
+          <Text accessibilityRole="alert" style={[styles.reviewErrorText, { color: theme.textSecondary }]}>
+            {reviewError}
+          </Text>
+          <Pressable
+            accessibilityLabel="Retry review"
+            accessibilityRole="button"
+            disabled={reviewLoading}
+            onPress={() => void loadReview()}>
+            <Text
+              style={[
+                styles.backText,
+                { color: theme.textSecondary, textDecorationLine: 'underline' },
+              ]}>
+              Retry
+            </Text>
+          </Pressable>
+        </View>
       )}
 
       {review && (
@@ -172,7 +196,7 @@ export default function MediaDetailsPage({ metaText, errorTitle, media, error, t
         {media.description || 'No description available.'}
       </Text>
 
-      {reviewOpen && (
+      {reviewOpen && !reviewLoading && !reviewError && (
         <ReviewModal
           type={type}
           externalId={media.externalId}
@@ -189,6 +213,15 @@ export default function MediaDetailsPage({ metaText, errorTitle, media, error, t
 const styles = StyleSheet.create({
   backButton: { alignSelf: 'flex-start', flexGrow: 0 },
   backText: { fontSize: 14 },
+  reviewError: {
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.two,
+  },
+  reviewErrorText: { flexShrink: 1, textAlign: 'center' },
   centered: {
     flex: 1,
     alignItems: 'center',
