@@ -32,32 +32,30 @@ import {
     Spacing,
 } from '@/lib/theme';
 
-type RecommendationMediaType = 'movie' | 'tv' | 'book';
-
-const RECOMMENDATION_FILTERS: {
-    type: RecommendationMediaType;
-    label: string;
-}[] = [
-    { type: 'movie', label: 'Movies' },
-    { type: 'tv', label: 'TV Shows' },
-    { type: 'book', label: 'Books' },
-];
-
-// Maps each media type to its recommendation service.
-const RECOMMENDATION_LOADERS: Record<
-    RecommendationMediaType,
-    (limit?: number) => Promise<MediaSearchResult[]>
-> = {
-    movie: getMovieRecommendations,
-    tv: getTvRecommendations,
-    book: getBookRecommendations,
+const RECOMMENDATION_FILTERS = {
+    movie: {
+        label: 'Movies',
+        description: 'movies',
+        load: getMovieRecommendations,
+    },
+    tv: {
+        label: 'TV Shows',
+        description: 'TV shows',
+        load: getTvRecommendations,
+    },
+    book: {
+        label: 'Books',
+        description: 'books',
+        load: getBookRecommendations,
+    },
 };
 
-const MEDIA_LABELS: Record<RecommendationMediaType, string> = {
-    movie: 'movies',
-    tv: 'TV shows',
-    book: 'books',
-};
+type RecommendationMediaType = keyof typeof RECOMMENDATION_FILTERS;
+type RequestStatus = 'loading' | 'refreshing' | 'idle';
+
+const MEDIA_TYPES = Object.keys(
+    RECOMMENDATION_FILTERS
+) as RecommendationMediaType[];
 
 export default function RecommendationList() {
     const theme = useTheme();
@@ -68,40 +66,37 @@ export default function RecommendationList() {
     const [recommendations, setRecommendations] =
         useState<MediaSearchResult[]>([]);
 
-    const [loading, setLoading] = useState(true);
-    const [refreshing, setRefreshing] = useState(false);
+    const [status, setStatus] =
+        useState<RequestStatus>('loading');
+
     const [error, setError] = useState<string | null>(null);
 
     const requestIdRef = useRef(0);
 
-    const mediaLabel = MEDIA_LABELS[selectedType];
+    const mediaLabel =
+        RECOMMENDATION_FILTERS[selectedType].description;
 
     const loadRecommendations = useCallback(
-        async (mediaType: RecommendationMediaType) => {
+        async (
+            mediaType: RecommendationMediaType,
+            refresh = false
+        ) => {
             const requestId = ++requestIdRef.current;
 
+            setStatus(refresh ? 'refreshing' : 'loading');
+            setError(null);
+
+            if (!refresh) {
+                setRecommendations([]);
+            }
+
             try {
-                setError(null);
-
                 const results =
-                    await RECOMMENDATION_LOADERS[mediaType](20);
+                    await RECOMMENDATION_FILTERS[mediaType].load(20);
 
-                // Ignore responses from previously selected filters.
-                if (requestId !== requestIdRef.current) {
-                    return;
+                if (requestId === requestIdRef.current) {
+                    setRecommendations(results);
                 }
-
-                console.log(
-                    `[Explore] ${mediaType} recommendations:`,
-                    results
-                );
-
-                console.log(
-                    `[Explore] ${mediaType} count:`,
-                    results.length
-                );
-
-                setRecommendations(results);
             } catch (err) {
                 if (requestId !== requestIdRef.current) {
                     return;
@@ -121,8 +116,7 @@ export default function RecommendationList() {
                 );
             } finally {
                 if (requestId === requestIdRef.current) {
-                    setLoading(false);
-                    setRefreshing(false);
+                    setStatus('idle');
                 }
             }
         },
@@ -131,9 +125,6 @@ export default function RecommendationList() {
 
     useFocusEffect(
         useCallback(() => {
-            setLoading(true);
-            setRecommendations([]);
-
             void loadRecommendations(selectedType);
 
             return () => {
@@ -142,9 +133,7 @@ export default function RecommendationList() {
         }, [selectedType, loadRecommendations])
     );
 
-    const selectMediaType = (
-        mediaType: RecommendationMediaType
-    ) => {
+    function selectMediaType(mediaType: RecommendationMediaType) {
         if (mediaType === selectedType) {
             return;
         }
@@ -153,57 +142,18 @@ export default function RecommendationList() {
 
         setRecommendations([]);
         setError(null);
-        setRefreshing(false);
-        setLoading(true);
+        setStatus('loading');
         setSelectedType(mediaType);
-    };
+    }
 
-    const refresh = () => {
-        setRefreshing(true);
-
-        void loadRecommendations(selectedType);
-    };
-
-    const renderEmpty = () => {
-        if (loading) {
+    function renderEmpty() {
+        if (status === 'loading') {
             return (
                 <ActivityIndicator
                     color={theme.text}
                     size="large"
                     style={styles.message}
                 />
-            );
-        }
-
-        if (error) {
-            return (
-                <View style={styles.emptyContainer}>
-                    <Text
-                        style={[
-                            styles.message,
-                            { color: theme.textSecondary },
-                        ]}
-                    >
-                        {error}
-                    </Text>
-
-                    <Pressable
-                        accessibilityRole="button"
-                        onPress={() => {
-                            setLoading(true);
-
-                            void loadRecommendations(selectedType);
-                        }}
-                        style={[
-                            styles.retryButton,
-                            { borderColor: theme.textSecondary },
-                        ]}
-                    >
-                        <Text style={{ color: theme.text }}>
-                            Try Again
-                        </Text>
-                    </Pressable>
-                </View>
             );
         }
 
@@ -215,12 +165,29 @@ export default function RecommendationList() {
                         { color: theme.textSecondary },
                     ]}
                 >
-                    No recommendations yet. Save or review some{' '}
-                    {mediaLabel} to build your preferences.
+                    {error ||
+                        `No recommendations yet. Save or review some ${mediaLabel} to build your preferences.`}
                 </Text>
+
+                {error && (
+                    <Pressable
+                        accessibilityRole="button"
+                        onPress={() => {
+                            void loadRecommendations(selectedType);
+                        }}
+                        style={[
+                            styles.retryButton,
+                            { borderColor: theme.textSecondary },
+                        ]}
+                    >
+                        <Text style={{ color: theme.text }}>
+                            Try Again
+                        </Text>
+                    </Pressable>
+                )}
             </View>
         );
-    };
+    }
 
     return (
         <SafeAreaView
@@ -240,8 +207,10 @@ export default function RecommendationList() {
                     keyExtractor={item =>
                         `${item.mediaType}:${item.externalId}`
                     }
-                    refreshing={refreshing}
-                    onRefresh={refresh}
+                    refreshing={status === 'refreshing'}
+                    onRefresh={() => {
+                        void loadRecommendations(selectedType, true);
+                    }}
                     showsVerticalScrollIndicator={false}
                     contentContainerStyle={styles.listContent}
                     ListHeaderComponent={
@@ -261,36 +230,33 @@ export default function RecommendationList() {
                                     { color: theme.textSecondary },
                                 ]}
                             >
-                                Discover {mediaLabel} based on
-                                your interests.
+                                Discover {mediaLabel} based on your interests.
                             </Text>
 
                             <View style={styles.filterContainer}>
-                                {RECOMMENDATION_FILTERS.map(filter => {
+                                {MEDIA_TYPES.map(mediaType => {
                                     const isSelected =
-                                        selectedType === filter.type;
+                                        selectedType === mediaType;
 
                                     return (
                                         <Pressable
-                                            key={filter.type}
+                                            key={mediaType}
                                             accessibilityRole="button"
                                             accessibilityState={{
                                                 selected: isSelected,
                                             }}
                                             onPress={() =>
-                                                selectMediaType(filter.type)
+                                                selectMediaType(mediaType)
                                             }
                                             style={({ pressed }) => [
                                                 styles.filterBubble,
                                                 {
-                                                    backgroundColor:
-                                                        isSelected
-                                                            ? theme.text
-                                                            : theme.backgroundElement,
-                                                    borderColor:
-                                                        isSelected
-                                                            ? theme.text
-                                                            : theme.textSecondary,
+                                                    backgroundColor: isSelected
+                                                        ? theme.text
+                                                        : theme.backgroundElement,
+                                                    borderColor: isSelected
+                                                        ? theme.text
+                                                        : theme.textSecondary,
                                                 },
                                                 pressed && styles.pressed,
                                             ]}
@@ -305,7 +271,7 @@ export default function RecommendationList() {
                                                     },
                                                 ]}
                                             >
-                                                {filter.label}
+                                                {RECOMMENDATION_FILTERS[mediaType].label}
                                             </Text>
                                         </Pressable>
                                     );
