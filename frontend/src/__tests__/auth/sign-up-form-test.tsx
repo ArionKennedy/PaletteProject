@@ -75,12 +75,10 @@ describe('<SignUpForm />', () => {
     await render(<SignUpForm />);
 
     await user.type(screen.getByTestId('email-input'), 'notanemail');
-    await user.type(screen.getByTestId('username-input'), 'testuser');
-    await user.type(screen.getByTestId('password-input'), 'password1234567');
-    await user.press(screen.getByText('Continue'));
+    fireEvent(screen.getByTestId('email-input'), 'blur');
 
     await waitFor(() => {
-      expect(screen.getByText('Unable to Sign Up')).toBeTruthy();
+      expect(screen.getByText('Email address must be a valid email address.\nExample: user@example.com')).toBeTruthy();
     });
   });
 
