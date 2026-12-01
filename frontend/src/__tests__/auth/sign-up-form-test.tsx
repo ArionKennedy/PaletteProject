@@ -74,7 +74,7 @@ describe('<SignUpForm />', () => {
     await render(<SignUpForm />);
 
     await fireEvent.changeText(screen.getByTestId('email-input'), 'notanemail');
-    await fireEvent.changeText(screen.getByTestId('password-input'), 'password123');
+    await fireEvent.changeText(screen.getByTestId('password-input'), 'password1234567');
 
     await fireEvent.press(screen.getByText('Continue'));
 
@@ -98,14 +98,14 @@ describe('<SignUpForm />', () => {
 
     await fireEvent.changeText(screen.getByTestId('email-input'), 'user@example.com');
     await fireEvent.changeText(screen.getByTestId('username-input'), 'myusername');
-    await fireEvent.changeText(screen.getByTestId('password-input'), 'password123');
+    await fireEvent.changeText(screen.getByTestId('password-input'), 'password1234567');
     await fireEvent.press(screen.getByText('Continue'));
 
     await waitFor(() => {
       expect(mockPassword).toHaveBeenCalledWith({
         emailAddress: 'user@example.com',
         username: 'myusername',
-        password: 'password123',
+        password: 'password1234567',
       });
     });
   });
@@ -128,7 +128,7 @@ describe('<SignUpForm />', () => {
 
     await fireEvent.changeText(screen.getByTestId('email-input'), 'user@example.com');
     await fireEvent.changeText(screen.getByTestId('username-input'), 'myusername');
-    await fireEvent.changeText(screen.getByTestId('password-input'), 'password123');
+    await fireEvent.changeText(screen.getByTestId('password-input'), 'password1234567');
     await fireEvent.press(screen.getByText('Continue'));
 
     await waitFor(() => {
