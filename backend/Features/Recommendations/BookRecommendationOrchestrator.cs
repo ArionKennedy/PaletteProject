@@ -1,6 +1,5 @@
 
 using Backend.Constants;
-using Backend.Providers;
 using Backend.Providers.GoogleBooks;
 using Backend.Features.Recommendations.Data;
 using Backend.Features.Recommendations.Discovery;
@@ -52,30 +51,21 @@ public sealed class BookRecommendationOrchestrator
             profile.AuthorPreferences.Values.Any(weight => weight > 0f) ||
             profile.PublisherPreferences.Values.Any(weight => weight > 0f);
 
-        IReadOnlyList<GoogleBooksVolume> selected = [];
-
-        if (hasDiscoveryPreferences)
-        {
-            var discovered = await ProviderCallGuard.RunAsync(
-                GoogleBooksConstants.PROVIDER_NAME,
-                () => _discovery.DiscoverAsync(
-                    profile, cancellationToken),
-                cancellationToken);
-
-            selected = await _filter.FilterBooksAsync(
-                userId, discovered, cancellationToken);
-        }
-
-        if (selected.Count < limit)
-        {
-            var general = await GetGeneralCandidatesAsync(
-                userId, cancellationToken);
-
-            selected = selected
-                .Concat(general)
-                .DistinctBy(book => book.Id, StringComparer.Ordinal)
-                .ToArray();
-        }
+        var selected =
+            await RecommendationCandidateSelectionService
+                .SelectAsync<GoogleBooksVolume>(
+                    userId,
+                    GoogleBooksConstants.PROVIDER_NAME,
+                    hasDiscoveryPreferences,
+                    token => _discovery.DiscoverAsync(profile, token),
+                    _discovery.DiscoverGeneralAsync,
+                    _filter.FilterBooksAsync,
+                    cancellationToken,
+                    minimumCandidates: limit,
+                    merge: (personalized, general) => personalized
+                        .Concat(general)
+                        .DistinctBy(book => book.Id, StringComparer.Ordinal)
+                        .ToArray());
 
         if (selected.Count == 0)
             return [];
@@ -121,20 +111,6 @@ public sealed class BookRecommendationOrchestrator
                 RatingQualityScore: result.RatingQualityScore),
             limit,
             cancellationToken);
-    }
-
-    private async Task<IReadOnlyList<GoogleBooksVolume>>
-        GetGeneralCandidatesAsync(
-            Guid userId,
-            CancellationToken cancellationToken)
-    {
-        var discovered = await ProviderCallGuard.RunAsync(
-            GoogleBooksConstants.PROVIDER_NAME,
-            () => _discovery.DiscoverGeneralAsync(cancellationToken),
-            cancellationToken);
-
-        return await _filter.FilterBooksAsync(
-            userId, discovered, cancellationToken);
     }
 
     private static float? ValidateBookRating(float? rating)

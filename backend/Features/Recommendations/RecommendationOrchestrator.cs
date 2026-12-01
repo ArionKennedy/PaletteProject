@@ -1,6 +1,5 @@
 
 using Backend.Constants;
-using Backend.Providers;
 using Backend.Features.Recommendations.Data;
 using Backend.Features.Recommendations.Discovery;
 using Backend.Providers.Tmdb;
@@ -51,31 +50,20 @@ public sealed class RecommendationOrchestrator
         var profile = await _profiles.BuildMovieProfileAsync(
             userId, cancellationToken);
 
-        var preferredGenres = profile.GenrePreferences
-            .Where(genre => genre.Value > 0)
-            .OrderByDescending(genre => genre.Value)
-            .Select(genre => genre.Key)
-            .Take(3)
-            .ToArray();
+        var preferredGenres =
+            RecommendationCandidateSelectionService.GetPreferredGenres(profile);
 
-        IReadOnlyList<TmdbMovieSummary> selected = [];
-
-        if (preferredGenres.Length > 0)
-        {
-            var discovered = await ProviderCallGuard.RunAsync(
-                TmdbConstants.PROVIDER_NAME,
-                () => _discovery.DiscoverMoviesAsync(
-                    preferredGenres,
-                    cancellationToken: cancellationToken),
-                cancellationToken);
-
-            selected = await _filter.FilterMoviesAsync(
-                userId, discovered, cancellationToken);
-        }
-
-        if (selected.Count == 0)
-            selected = await GetGeneralCandidatesAsync(
-                userId, cancellationToken);
+        var selected =
+            await RecommendationCandidateSelectionService
+                .SelectAsync<TmdbMovieSummary>(
+                    userId,
+                    TmdbConstants.PROVIDER_NAME,
+                    preferredGenres.Length > 0,
+                    token => _discovery.DiscoverMoviesAsync(
+                        preferredGenres, cancellationToken: token),
+                    _discovery.DiscoverGeneralMoviesAsync,
+                    _filter.FilterMoviesAsync,
+                    cancellationToken);
 
         if (selected.Count == 0)
             return [];
@@ -87,9 +75,8 @@ public sealed class RecommendationOrchestrator
         var needsDetails =
             preferredGenres.Length > 0 ||
             profile.PreferredRuntimeMinutes.HasValue ||
-            profile.AuthorPreferences.Values.Any(weight => weight > 0) ||
-            profile.DirectorPreferences.Values.Any(weight => weight > 0) ||
-            profile.StudioPreferences.Values.Any(weight => weight > 0);
+            RecommendationCandidateSelectionService
+                .HasCommonContentPreferences(profile);
 
         return await RecommendationRankingService.RankCandidatesAsync(
             profile,
@@ -138,19 +125,5 @@ public sealed class RecommendationOrchestrator
                 RatingQualityScore: result.RatingQualityScore),
             limit,
             cancellationToken);
-    }
-
-    private async Task<IReadOnlyList<TmdbMovieSummary>>
-        GetGeneralCandidatesAsync(
-            Guid userId,
-            CancellationToken cancellationToken)
-    {
-        var discovered = await ProviderCallGuard.RunAsync(
-            TmdbConstants.PROVIDER_NAME,
-            () => _discovery.DiscoverGeneralMoviesAsync(cancellationToken),
-            cancellationToken);
-
-        return await _filter.FilterMoviesAsync(
-            userId, discovered, cancellationToken);
     }
 }

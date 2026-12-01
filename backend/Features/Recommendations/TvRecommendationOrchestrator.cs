@@ -1,5 +1,5 @@
+
 using Backend.Constants;
-using Backend.Providers;
 using Backend.Features.Recommendations.Data;
 using Backend.Features.Recommendations.Discovery;
 using Backend.Providers.Tmdb;
@@ -50,31 +50,20 @@ public sealed class TvRecommendationOrchestrator
         var profile = await _profiles.BuildTvProfileAsync(
             userId, cancellationToken);
 
-        var preferredGenres = profile.GenrePreferences
-            .Where(genre => genre.Value > 0)
-            .OrderByDescending(genre => genre.Value)
-            .Select(genre => genre.Key)
-            .Take(3)
-            .ToArray();
+        var preferredGenres =
+            RecommendationCandidateSelectionService.GetPreferredGenres(profile);
 
-        IReadOnlyList<TmdbTvSummary> selected = [];
-
-        if (preferredGenres.Length > 0)
-        {
-            var discovered = await ProviderCallGuard.RunAsync(
-                TmdbConstants.PROVIDER_NAME,
-                () => _discovery.DiscoverTvAsync(
-                    preferredGenres,
-                    cancellationToken: cancellationToken),
-                cancellationToken);
-
-            selected = await _filter.FilterTvAsync(
-                userId, discovered, cancellationToken);
-        }
-
-        if (selected.Count == 0)
-            selected = await GetGeneralCandidatesAsync(
-                userId, cancellationToken);
+        var selected =
+            await RecommendationCandidateSelectionService
+                .SelectAsync<TmdbTvSummary>(
+                    userId,
+                    TmdbConstants.PROVIDER_NAME,
+                    preferredGenres.Length > 0,
+                    token => _discovery.DiscoverTvAsync(
+                        preferredGenres, cancellationToken: token),
+                    _discovery.DiscoverGeneralTvAsync,
+                    _filter.FilterTvAsync,
+                    cancellationToken);
 
         if (selected.Count == 0)
             return [];
@@ -86,9 +75,8 @@ public sealed class TvRecommendationOrchestrator
         var needsDetails =
             preferredGenres.Length > 0 ||
             profile.PreferredNumberOfSeasons.HasValue ||
-            profile.AuthorPreferences.Values.Any(weight => weight > 0) ||
-            profile.DirectorPreferences.Values.Any(weight => weight > 0) ||
-            profile.StudioPreferences.Values.Any(weight => weight > 0);
+            RecommendationCandidateSelectionService
+                .HasCommonContentPreferences(profile);
 
         var detailsLookup =
             new Dictionary<int, TmdbRecommendationTv?>();
@@ -153,19 +141,5 @@ public sealed class TvRecommendationOrchestrator
             },
             limit,
             cancellationToken);
-    }
-
-    private async Task<IReadOnlyList<TmdbTvSummary>>
-        GetGeneralCandidatesAsync(
-            Guid userId,
-            CancellationToken cancellationToken)
-    {
-        var discovered = await ProviderCallGuard.RunAsync(
-            TmdbConstants.PROVIDER_NAME,
-            () => _discovery.DiscoverGeneralTvAsync(cancellationToken),
-            cancellationToken);
-
-        return await _filter.FilterTvAsync(
-            userId, discovered, cancellationToken);
     }
 }
