@@ -12,7 +12,7 @@ using Palette.Api.Models;
 namespace Palette.Api.Logging;
 
 public sealed record LibraryPage(IReadOnlyList<MediaSearchResult> Items, int Page, bool HasMore);
-public sealed record LibraryCounts(int Movie, int Tv, int Book, int Game);
+public sealed record LibraryCounts(int Movie, int Tv, int Book, int Game, int MovieMinutes);
 public sealed record LibraryMembership(bool Saved);
 public sealed record LibraryPreviews(
     IReadOnlyList<MediaSearchResult> Movie,
@@ -36,8 +36,16 @@ public sealed class LibraryService(PaletteDbContext db, LookupService lookup)
             .Select(group => new { Type = group.Key, Count = group.Select(log => log.MediaId).Distinct().Count() })
             .ToDictionaryAsync(group => group.Type, group => group.Count, cancellationToken);
 
+        var movieMinutes = await db.UserMediaLogs
+            .Where(log => log.UserId == userId && log.Media.MediaType == MediaType.Movie)
+            .Select(log => log.MediaId)
+            .Distinct()
+            .Join(db.Movies, id => id, movie => movie.MediaId, (id, movie) => (int)(movie.RuntimeMinutes ?? 0))
+            .SumAsync(cancellationToken);
+
         return new LibraryCounts(counts.GetValueOrDefault(MediaType.Movie),
-            counts.GetValueOrDefault(MediaType.TVShow), counts.GetValueOrDefault(MediaType.Book), counts.GetValueOrDefault(MediaType.Game));
+            counts.GetValueOrDefault(MediaType.TVShow), counts.GetValueOrDefault(MediaType.Book),
+            counts.GetValueOrDefault(MediaType.Game), movieMinutes);
     }
 
     public async Task<LibraryPage> GetPage(Guid userId, string type, int page, CancellationToken cancellationToken)

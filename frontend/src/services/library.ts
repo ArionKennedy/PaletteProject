@@ -1,6 +1,6 @@
 import { LOGGING_REQUEST_TIMEOUT_MS } from '@/constants/logging';
 import { fetchWithAuth } from '@/services/api';
-import type { LibraryMediaType, LibraryMembership, LibraryPage, LibraryPreviews } from '@/types/library';
+import type { LibraryCounts, LibraryMediaType, LibraryMembership, LibraryPage, LibraryPreviews } from '@/types/library';
 
 const LIBRARY_PATH = '/api/me/library';
 
@@ -28,6 +28,10 @@ async function requestLibrary<T>(path: string, method: 'GET' | 'PUT' | 'DELETE' 
   } finally {
     clearTimeout(timeout);
   }
+}
+
+export function getLibraryCounts() {
+  return requestLibrary<LibraryCounts>(LIBRARY_PATH);
 }
 
 export function getLibraryPreviews() {

@@ -9,10 +9,12 @@ import {
 import { Text } from '@/components/ui/text';
 import { cn } from '@/lib/utils';
 import type { TriggerRef } from '@rn-primitives/popover';
-import { LogOutIcon, SettingsIcon } from 'lucide-react-native';
+import { LogOutIcon, User } from 'lucide-react-native';
 import * as React from 'react';
 import { View } from 'react-native';
 import { useAuth, useUser } from '@clerk/expo';
+
+import { router } from 'expo-router';
 
 export function UserMenu() {
   const { signOut } = useAuth();
@@ -22,6 +24,11 @@ export function UserMenu() {
   async function onSignOut() {
     popoverTriggerRef.current?.close();
     await signOut();
+  }
+
+  async function onProfile() {
+    popoverTriggerRef.current?.close();
+    router.push('/profile');
   }
 
   return (
@@ -44,16 +51,14 @@ export function UserMenu() {
               ) : null}
             </View>
           </View>
-          <View className="flex-row flex-wrap gap-3 py-0.5">
-            {/* <Button
+          <View className="flex-column gap-3 py-0.5">
+            {<Button
               variant="outline"
               size="sm"
-              onPress={() => {
-                // TODO: Navigate to account settings screen
-              }}>
-              <Icon as={SettingsIcon} className="size-4" />
-              <Text>Manage Account</Text>
-            </Button> */}
+              onPress={onProfile}>
+              <Icon as={User} className="size-4" />
+              <Text>Profile</Text>
+            </Button>}
             <Button variant="outline" size="sm" className="flex-1" onPress={onSignOut}>
               <Icon as={LogOutIcon} className="size-4" />
               <Text>Sign Out</Text>

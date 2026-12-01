@@ -33,6 +33,9 @@ jobs:
       - name: Run frontend tests
         run: node --test 'tests/frontend/**/*.test.cjs'
 
+      - name: Run Jest tests
+        run: npm test --prefix frontend -- --ci
+
   backend_tests:
     name: Backend Tests
     runs-on: ubuntu-latest
