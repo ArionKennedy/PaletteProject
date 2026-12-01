@@ -21,7 +21,7 @@ export function ShareButton({onShare}: ShareButtonProps) {
 
 const styles = StyleSheet.create({
     button: {
-        borderRadius: 20, 
+        borderRadius: 500, 
         overflow: 'hidden', 
     },
     pressable: {
