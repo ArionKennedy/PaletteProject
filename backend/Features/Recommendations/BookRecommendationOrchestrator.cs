@@ -22,13 +22,13 @@ public sealed class BookRecommendationOrchestrator
 {
     private readonly RecommendationProfileService _profiles;
     private readonly BookCandidateDiscoveryService _discovery;
-    private readonly BookCandidateFilterService _filter;
+    private readonly RecommendationCandidateFilterService _filter;
     private readonly ReviewStatisticsService _reviews;
 
     public BookRecommendationOrchestrator(
         RecommendationProfileService profiles,
         BookCandidateDiscoveryService discovery,
-        BookCandidateFilterService filter,
+        RecommendationCandidateFilterService filter,
         ReviewStatisticsService reviews)
     {
         _profiles = profiles;
@@ -62,7 +62,7 @@ public sealed class BookRecommendationOrchestrator
                     profile, cancellationToken),
                 cancellationToken);
 
-            selected = await _filter.FilterInteractedAsync(
+            selected = await _filter.FilterBooksAsync(
                 userId, discovered, cancellationToken);
         }
 
@@ -133,7 +133,7 @@ public sealed class BookRecommendationOrchestrator
             () => _discovery.DiscoverGeneralAsync(cancellationToken),
             cancellationToken);
 
-        return await _filter.FilterInteractedAsync(
+        return await _filter.FilterBooksAsync(
             userId, discovered, cancellationToken);
     }
 

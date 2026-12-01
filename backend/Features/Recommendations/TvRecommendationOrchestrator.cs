@@ -23,7 +23,7 @@ public sealed class TvRecommendationOrchestrator
     private readonly RecommendationProfileService _profiles;
     private readonly MediaMetadataService _metadata;
     private readonly TvCandidateDiscoveryService _discovery;
-    private readonly TvCandidateFilterService _filter;
+    private readonly RecommendationCandidateFilterService _filter;
     private readonly TmdbClient _tmdb;
     private readonly ReviewStatisticsService _reviews;
 
@@ -31,7 +31,7 @@ public sealed class TvRecommendationOrchestrator
         RecommendationProfileService profiles,
         MediaMetadataService metadata,
         TvCandidateDiscoveryService discovery,
-        TvCandidateFilterService filter,
+        RecommendationCandidateFilterService filter,
         TmdbClient tmdb,
         ReviewStatisticsService reviews)
     {
@@ -71,7 +71,7 @@ public sealed class TvRecommendationOrchestrator
                     cancellationToken: cancellationToken),
                 cancellationToken);
 
-            selected = await _filter.FilterInteractedAsync(
+            selected = await _filter.FilterTvAsync(
                 userId, discovered, cancellationToken);
         }
 
@@ -186,7 +186,7 @@ public sealed class TvRecommendationOrchestrator
                 break;
         }
 
-        return await _filter.FilterInteractedAsync(
+        return await _filter.FilterTvAsync(
             userId, results.Values, cancellationToken);
     }
 }

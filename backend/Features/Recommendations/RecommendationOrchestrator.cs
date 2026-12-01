@@ -24,7 +24,7 @@ public sealed class RecommendationOrchestrator
     private readonly RecommendationProfileService _profiles;
     private readonly MediaMetadataService _metadata;
     private readonly MovieCandidateDiscoveryService _discovery;
-    private readonly MovieCandidateFilterService _filter;
+    private readonly RecommendationCandidateFilterService _filter;
     private readonly TmdbClient _tmdb;
     private readonly ReviewStatisticsService _reviews;
 
@@ -32,7 +32,7 @@ public sealed class RecommendationOrchestrator
         RecommendationProfileService profiles,
         MediaMetadataService metadata,
         MovieCandidateDiscoveryService discovery,
-        MovieCandidateFilterService filter,
+        RecommendationCandidateFilterService filter,
         TmdbClient tmdb,
         ReviewStatisticsService reviews)
     {
@@ -72,7 +72,7 @@ public sealed class RecommendationOrchestrator
                     cancellationToken: cancellationToken),
                 cancellationToken);
 
-            selected = await _filter.FilterInteractedAsync(
+            selected = await _filter.FilterMoviesAsync(
                 userId, discovered, cancellationToken);
         }
 
@@ -169,7 +169,7 @@ public sealed class RecommendationOrchestrator
                 break;
         }
 
-        return await _filter.FilterInteractedAsync(
+        return await _filter.FilterMoviesAsync(
             userId, results.Values, cancellationToken);
     }
 }
