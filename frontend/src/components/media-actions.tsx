@@ -40,7 +40,7 @@ export function MediaActions({
         />
         {showRateButton && librarySaved && (
           <ActionButton
-            label="Rate title"
+            label="Add Review"
             variant="outline"
             backgroundColor={theme.control}
             hoverBackgroundColor={theme.controlHover}
