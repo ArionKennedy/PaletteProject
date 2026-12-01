@@ -1,7 +1,11 @@
+
 import { fetchWithAuth } from '@/services/api';
+
 import type { RecommendedMovie } from '@/types/recommendedMovie';
+import type { RecommendedTv } from '@/types/recommendedTv';
 import type { MediaSearchResult } from '@/types/mediaSearchResult';
 
+// Retrieves personalized movie recommendations.
 export async function getMovieRecommendations(
   limit = 20,
 ): Promise<MediaSearchResult[]> {
@@ -24,6 +28,33 @@ export async function getMovieRecommendations(
     releaseDate: movie.releaseDate,
     posterUrl: movie.posterPath
       ? `https://image.tmdb.org/t/p/w500${movie.posterPath}`
+      : null,
+  }));
+}
+
+// Retrieves personalized TV show recommendations.
+export async function getTvRecommendations(
+  limit = 20,
+): Promise<MediaSearchResult[]> {
+  const response = await fetchWithAuth(
+    `/api/recommendations/tv?limit=${limit}`,
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      `Failed to load TV recommendations (${response.status})`,
+    );
+  }
+
+  const shows: RecommendedTv[] = await response.json();
+
+  return shows.map((show) => ({
+    externalId: String(show.tmdbTvId),
+    mediaType: 'tv',
+    title: show.title,
+    releaseDate: show.firstAirDate,
+    posterUrl: show.posterPath
+      ? `https://image.tmdb.org/t/p/w500${show.posterPath}`
       : null,
   }));
 }

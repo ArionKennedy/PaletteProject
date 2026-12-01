@@ -1,5 +1,4 @@
-
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -16,7 +15,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Movie from '@/components/movie';
 import { PageHeader } from '@/components/page-header';
 import { useTheme } from '@/hooks/use-theme';
-import { getMovieRecommendations } from '@/services/recommendations';
+
+import {
+  getMovieRecommendations,
+  getTvRecommendations,
+} from '@/services/recommendations';
+
 import type { MediaSearchResult } from '@/types/mediaSearchResult';
 
 import {
@@ -25,50 +29,136 @@ import {
   Spacing,
 } from '@/lib/theme';
 
+// Supported recommendation media types.
+type RecommendationMediaType = 'movie' | 'tv';
+
+// Available recommendation filters.
+const RECOMMENDATION_FILTERS: {
+  type: RecommendationMediaType;
+  label: string;
+}[] = [
+  { type: 'movie', label: 'Movies' },
+  { type: 'tv', label: 'TV Shows' },
+];
+
 export default function RecommendationList() {
   const theme = useTheme();
 
-  const [movies, setMovies] = useState<MediaSearchResult[]>([]);
+  const [selectedType, setSelectedType] =
+    useState<RecommendationMediaType>('movie');
+
+  const [recommendations, setRecommendations] =
+    useState<MediaSearchResult[]>([]);
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadRecommendations = useCallback(async () => {
-    try {
-      setError(null);
+  // Identifies the most recent recommendation request.
+  // Older requests cannot overwrite newer results.
+  const requestIdRef = useRef(0);
 
-      const results = await getMovieRecommendations(20);
+  const mediaLabel =
+    selectedType === 'movie' ? 'movies' : 'TV shows';
 
-      console.log('[Explore] Recommendations:', results);
-      console.log('[Explore] Count:', results.length);
+  // Retrieves recommendations for the requested media type.
+  const loadRecommendations = useCallback(
+    async (mediaType: RecommendationMediaType) => {
+      const requestId = ++requestIdRef.current;
 
-      setMovies(results);
-    } catch (err) {
-      console.error('[Explore] Request failed:', err);
+      try {
+        setError(null);
 
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to load recommendations.',
-      );
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+        const results =
+          mediaType === 'movie'
+            ? await getMovieRecommendations(20)
+            : await getTvRecommendations(20);
 
+        // Ignore outdated responses.
+        if (requestId !== requestIdRef.current) {
+          return;
+        }
+
+        console.log(
+          `[Explore] ${mediaType} recommendations:`,
+          results,
+        );
+
+        console.log(
+          `[Explore] ${mediaType} count:`,
+          results.length,
+        );
+
+        setRecommendations(results);
+      } catch (err) {
+        if (requestId !== requestIdRef.current) {
+          return;
+        }
+
+        console.error(
+          `[Explore] ${mediaType} request failed:`,
+          err,
+        );
+
+        setRecommendations([]);
+
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to load recommendations.',
+        );
+      } finally {
+        // Only the latest request may update loading state.
+        if (requestId === requestIdRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    [],
+  );
+
+  // Reload recommendations when Explore gains focus
+  // or when the selected media type changes.
   useFocusEffect(
     useCallback(() => {
       setLoading(true);
-      void loadRecommendations();
-    }, [loadRecommendations]),
+      setRecommendations([]);
+
+      void loadRecommendations(selectedType);
+
+      return () => {
+        // Invalidate pending requests when leaving Explore
+        // or switching media types.
+        requestIdRef.current++;
+      };
+    }, [selectedType, loadRecommendations]),
   );
 
-  const refresh = () => {
-    setRefreshing(true);
-    void loadRecommendations();
+  // Changes the selected recommendation filter.
+  const selectMediaType = (
+    mediaType: RecommendationMediaType,
+  ) => {
+    if (mediaType === selectedType) {
+      return;
+    }
+
+    requestIdRef.current++;
+
+    setRecommendations([]);
+    setError(null);
+    setRefreshing(false);
+    setLoading(true);
+    setSelectedType(mediaType);
   };
 
+  // Refreshes the currently selected recommendation type.
+  const refresh = () => {
+    setRefreshing(true);
+    void loadRecommendations(selectedType);
+  };
+
+  // Displays loading, error and empty recommendation states.
   const renderEmpty = () => {
     if (loading) {
       return (
@@ -91,6 +181,22 @@ export default function RecommendationList() {
           >
             {error}
           </Text>
+
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              setLoading(true);
+              void loadRecommendations(selectedType);
+            }}
+            style={[
+              styles.retryButton,
+              { borderColor: theme.textSecondary },
+            ]}
+          >
+            <Text style={{ color: theme.text }}>
+              Try Again
+            </Text>
+          </Pressable>
         </View>
       );
     }
@@ -103,8 +209,8 @@ export default function RecommendationList() {
             { color: theme.textSecondary },
           ]}
         >
-          No recommendations yet. Save or review some
-          movies to build your preferences.
+          No recommendations yet. Save or review some{' '}
+          {mediaLabel} to build your preferences.
         </Text>
       </View>
     );
@@ -124,8 +230,10 @@ export default function RecommendationList() {
 
         <FlatList
           style={styles.list}
-          data={movies}
-          keyExtractor={(item) => item.externalId}
+          data={recommendations}
+          keyExtractor={(item) =>
+            `${item.mediaType}:${item.externalId}`
+          }
           refreshing={refreshing}
           onRefresh={refresh}
           showsVerticalScrollIndicator={false}
@@ -147,8 +255,55 @@ export default function RecommendationList() {
                   { color: theme.textSecondary },
                 ]}
               >
-                Discover movies based on your interests.
+                Discover {mediaLabel} based on your interests.
               </Text>
+
+              {/* Recommendation media type filters. */}
+              <View style={styles.filterContainer}>
+                {RECOMMENDATION_FILTERS.map((filter) => {
+                  const isSelected =
+                    selectedType === filter.type;
+
+                  return (
+                    <Pressable
+                      key={filter.type}
+                      accessibilityRole="button"
+                      accessibilityState={{
+                        selected: isSelected,
+                      }}
+                      onPress={() =>
+                        selectMediaType(filter.type)
+                      }
+                      style={({ pressed }) => [
+                        styles.filterBubble,
+                        {
+                          backgroundColor: isSelected
+                            ? theme.text
+                            : theme.backgroundElement,
+
+                          borderColor: isSelected
+                            ? theme.text
+                            : theme.textSecondary,
+                        },
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.filterText,
+                          {
+                            color: isSelected
+                              ? theme.background
+                              : theme.text,
+                          },
+                        ]}
+                      >
+                        {filter.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
             </View>
           }
           renderItem={({ item }) => (
@@ -156,7 +311,7 @@ export default function RecommendationList() {
               href={{
                 pathname: '/explore/[type]/[id]',
                 params: {
-                  type: 'movie',
+                  type: item.mediaType,
                   id: item.externalId,
                 },
               }}
@@ -225,6 +380,27 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
 
+  filterContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.two,
+    marginTop: Spacing.two,
+  },
+
+  filterBubble: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 24,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  filterText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+
   emptyContainer: {
     paddingVertical: Spacing.five,
     alignItems: 'center',
@@ -235,6 +411,14 @@ const styles = StyleSheet.create({
     marginTop: Spacing.three,
     textAlign: 'center',
     fontSize: 14,
+  },
+
+  retryButton: {
+    marginTop: Spacing.three,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderRadius: 20,
   },
 
   pressed: {
