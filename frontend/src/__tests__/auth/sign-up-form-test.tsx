@@ -4,6 +4,10 @@ import { useAuth, useSignUp } from '@clerk/expo';
 import { SignUpForm } from '@/components/sign-up-form';
 import { router } from 'expo-router';
 
+// Constants
+
+const VALID_PASSWORD = 'password12345678';
+
 // Mocks
 
 jest.mock('expo-router', () => ({
@@ -19,6 +23,7 @@ jest.mock('@clerk/expo', () => ({
 
 function mockSignUpReady() {
   (useAuth as jest.Mock).mockReturnValue({ isLoaded: true });
+
   (useSignUp as jest.Mock).mockReturnValue({
     signUp: {
       password: jest.fn().mockResolvedValue({ error: null }),
@@ -34,22 +39,17 @@ function mockSignUpReady() {
 
 describe('<SignUpForm />', () => {
   beforeEach(() => {
-    jest.clearAllMocks()
+    jest.clearAllMocks();
     mockSignUpReady();
   });
 
-
-
   test('renders the form title, inputs, and Continue button', async () => {
-
     await render(<SignUpForm />);
 
     expect(screen.getByText('Create Your Palette Account')).toBeTruthy();
     expect(screen.getByTestId('email-input')).toBeTruthy();
     expect(screen.getByText('Continue')).toBeTruthy();
   });
-
-
 
   test('shows a loading spinner while Clerk is initialising', async () => {
     (useAuth as jest.Mock).mockReturnValue({ isLoaded: false });
@@ -59,61 +59,121 @@ describe('<SignUpForm />', () => {
     expect(screen.queryByText('Create Your Palette Account')).toBeNull();
   });
 
-
-
   test('Continue button is disabled when fields are empty', async () => {
     await render(<SignUpForm />);
 
     const button = screen.getByRole('button', { name: 'Continue' });
+
     expect(button).toBeDisabled();
   });
 
-
-
-  test('shows an email validation error when the email is invalid', async () => {
+  test('Continue button is disabled when the password is shorter than 15 characters', async () => {
     await render(<SignUpForm />);
 
-    await fireEvent.changeText(screen.getByTestId('email-input'), 'notanemail');
-    await fireEvent.changeText(screen.getByTestId('password-input'), 'password123');
+    await fireEvent.changeText(
+      screen.getByTestId('email-input'),
+      'user@example.com'
+    );
 
-    await fireEvent.press(screen.getByText('Continue'));
+    await fireEvent.changeText(
+      screen.getByTestId('username-input'),
+      'myusername'
+    );
 
-    await waitFor(() => {
-      expect(screen.getByText('Unable to Sign Up')).toBeTruthy();
-    });
+    await fireEvent.changeText(
+      screen.getByTestId('password-input'),
+      'password123456'
+    );
+
+    expect(
+      screen.getByRole('button', { name: 'Continue' })
+    ).toBeDisabled();
   });
 
-
-
-  test('calls signUp.password with the entered credentials on submit', async () => {
+  test('Continue button is disabled when the email is invalid', async () => {
     const mockPassword = jest.fn().mockResolvedValue({ error: null });
-    const mockFinalize = jest.fn().mockImplementation(({ navigate }) => navigate());
+
     (useSignUp as jest.Mock).mockReturnValue({
-      signUp: { password: mockPassword, finalize: mockFinalize, status: 'complete' },
+      signUp: {
+        password: mockPassword,
+        finalize: jest.fn(),
+        status: 'complete',
+      },
       errors: {},
       fetchStatus: 'idle',
     });
 
     await render(<SignUpForm />);
 
-    await fireEvent.changeText(screen.getByTestId('email-input'), 'user@example.com');
-    await fireEvent.changeText(screen.getByTestId('username-input'), 'myusername');
-    await fireEvent.changeText(screen.getByTestId('password-input'), 'password123');
+    await fireEvent.changeText(
+      screen.getByTestId('email-input'),
+      'notanemail'
+    );
+
+    await fireEvent.changeText(
+      screen.getByTestId('username-input'),
+      'myusername'
+    );
+
+    await fireEvent.changeText(
+      screen.getByTestId('password-input'),
+      VALID_PASSWORD
+    );
+
+    const button = screen.getByRole('button', { name: 'Continue' });
+
+    expect(button).toBeDisabled();
+
+    await fireEvent.press(button);
+
+    expect(mockPassword).not.toHaveBeenCalled();
+  });
+
+  test('calls signUp.password with the entered credentials on submit', async () => {
+    const mockPassword = jest.fn().mockResolvedValue({ error: null });
+    const mockFinalize = jest.fn().mockImplementation(({ navigate }) => navigate());
+
+    (useSignUp as jest.Mock).mockReturnValue({
+      signUp: {
+        password: mockPassword,
+        finalize: mockFinalize,
+        status: 'complete',
+      },
+      errors: {},
+      fetchStatus: 'idle',
+    });
+
+    await render(<SignUpForm />);
+
+    await fireEvent.changeText(
+      screen.getByTestId('email-input'),
+      'user@example.com'
+    );
+
+    await fireEvent.changeText(
+      screen.getByTestId('username-input'),
+      'myusername'
+    );
+
+    await fireEvent.changeText(
+      screen.getByTestId('password-input'),
+      VALID_PASSWORD
+    );
+
     await fireEvent.press(screen.getByText('Continue'));
 
     await waitFor(() => {
       expect(mockPassword).toHaveBeenCalledWith({
         emailAddress: 'user@example.com',
         username: 'myusername',
-        password: 'password123',
+        password: VALID_PASSWORD,
       });
     });
   });
 
-
-
   test('navigates to movies after a successful sign up', async () => {
     const mockFinalize = jest.fn().mockImplementation(({ navigate }) => navigate());
+
     (useSignUp as jest.Mock).mockReturnValue({
       signUp: {
         password: jest.fn().mockResolvedValue({ error: null }),
@@ -126,9 +186,21 @@ describe('<SignUpForm />', () => {
 
     await render(<SignUpForm />);
 
-    await fireEvent.changeText(screen.getByTestId('email-input'), 'user@example.com');
-    await fireEvent.changeText(screen.getByTestId('username-input'), 'myusername');
-    await fireEvent.changeText(screen.getByTestId('password-input'), 'password123');
+    await fireEvent.changeText(
+      screen.getByTestId('email-input'),
+      'user@example.com'
+    );
+
+    await fireEvent.changeText(
+      screen.getByTestId('username-input'),
+      'myusername'
+    );
+
+    await fireEvent.changeText(
+      screen.getByTestId('password-input'),
+      VALID_PASSWORD
+    );
+
     await fireEvent.press(screen.getByText('Continue'));
 
     await waitFor(() => {
@@ -136,8 +208,6 @@ describe('<SignUpForm />', () => {
     });
   });
 
-
-  
   test('pressing "Sign in" navigates to the login screen', async () => {
     await render(<SignUpForm />);
 
