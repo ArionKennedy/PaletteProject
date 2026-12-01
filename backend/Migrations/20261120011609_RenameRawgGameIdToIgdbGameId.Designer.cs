@@ -12,8 +12,8 @@ using Palette.Api.Data;
 namespace Palette.Api.Migrations
 {
     [DbContext(typeof(PaletteDbContext))]
-    [Migration("20261129051308_UpdateUserLoggedDateToTimeStamp")]
-    partial class UpdateUserLoggedDateToTimeStamp
+    [Migration("20261120011609_RenameRawgGameIdToIgdbGameId")]
+    partial class RenameRawgGameIdToIgdbGameId
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -91,12 +91,12 @@ namespace Palette.Api.Migrations
                     b.Property<Guid>("MediaId")
                         .HasColumnType("uuid");
 
-                    b.Property<int>("RawgGameId")
+                    b.Property<int>("IgdbGameId")
                         .HasColumnType("integer");
 
                     b.HasKey("MediaId");
 
-                    b.HasIndex("RawgGameId")
+                    b.HasIndex("IgdbGameId")
                         .IsUnique();
 
                     b.ToTable("GAMES", (string)null);
@@ -236,8 +236,8 @@ namespace Palette.Api.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<DateTime>("LoggedAt")
-                        .HasColumnType("timestamp with time zone");
+                    b.Property<DateOnly>("LoggedDate")
+                        .HasColumnType("date");
 
                     b.Property<Guid>("MediaId")
                         .HasColumnType("uuid");
