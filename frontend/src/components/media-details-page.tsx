@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Link, Stack, type Href } from 'expo-router';
 
 import { LibraryAction } from '@/components/library-action';
+import { ShareButton } from '@/components/ui/share-button';
+import { ShareModal } from '@/components/ui/share-modal';
 
 import { POSTER_ASPECT_RATIO, POSTER_WIDTH, WEB_TAB_BAR_OFFSET } from '@/constants/moviesConstants';
 import { useTheme } from '@/hooks/use-theme';
@@ -16,14 +18,21 @@ type MediaDetailsProps = {
   metaText: string;
   errorTitle: string;
   media: MediaDetail | null;
+  shareable?: boolean;
   error: string | null;
   type: LibraryMediaType;
   backHref?: Href;
 };
 
-export default function MediaDetailsPage({ metaText, errorTitle, media, error, type, backHref }: MediaDetailsProps) {
+export default function MediaDetailsPage({ metaText, errorTitle, media, shareable, error, type, backHref }: MediaDetailsProps) {
   const theme = useTheme();
   const [libraryError, setLibraryError] = useState<string | null>(null);
+  const [isSaved, setIsSaved] = useState(shareable ?? false);
+  const [sharing, setSharing] = useState(false);
+
+  useEffect(() => {
+    if (shareable !== undefined) setIsSaved(shareable);
+  }, [shareable]);
 
   if (error) {
     return (
@@ -44,6 +53,7 @@ export default function MediaDetailsPage({ metaText, errorTitle, media, error, t
   }
 
   return (
+    <>
     <ScrollView
       style={{ backgroundColor: theme.background }}
       showsVerticalScrollIndicator={false}
@@ -71,7 +81,10 @@ export default function MediaDetailsPage({ metaText, errorTitle, media, error, t
 
       <View style={styles.titleRow}>
         <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>{media.title}</Text>
-        <LibraryAction type={type} externalId={media.externalId} initialSaved={media.saved} onError={setLibraryError} />
+        <LibraryAction onSavedChange={setIsSaved} type={type} externalId={media.externalId} initialSaved={media.saved} onError={setLibraryError} />
+        {isSaved && (
+          <ShareButton onShare={async () => setSharing(true)} />
+        )}
       </View>
       {libraryError && (
         <Text accessibilityRole="alert" style={{ color: theme.textSecondary }}>{libraryError}</Text>
@@ -84,7 +97,16 @@ export default function MediaDetailsPage({ metaText, errorTitle, media, error, t
       <Text style={[styles.description, { color: theme.text }]}>
         {media.description || 'No description available.'}
       </Text>
+
     </ScrollView>
+
+    <ShareModal
+      visible={sharing}
+      title={media.title}
+      posterUrl={media.posterUrl}
+      onDismiss={() => setSharing(false)}
+    />
+    </>
   );
 }
 

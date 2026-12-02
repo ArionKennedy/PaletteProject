@@ -12,10 +12,12 @@ type LibraryActionProps = {
   type: LibraryMediaType;
   externalId: string;
   initialSaved?: boolean;
+  shareable?: boolean;
   onError: (message: string | null) => void;
+  onSavedChange?: (saved: boolean) => void;
 };
 
-export function LibraryAction({ type, externalId, initialSaved, onError }: LibraryActionProps) {
+export function LibraryAction({ type, externalId, initialSaved, onError, onSavedChange }: LibraryActionProps) {
   const theme = useTheme();
   const [saved, setSaved] = useState(initialSaved);
   const [saving, setSaving] = useState(false);
@@ -57,10 +59,12 @@ export function LibraryAction({ type, externalId, initialSaved, onError }: Libra
     mutationVersion.current += 1;
     setSaving(true);
     setSaved(!saved);
+    onSavedChange?.(!saved);
     onError(null);
     try {
       const result = await setLibrarySavedStatus(type, externalId, !saved);
       setSaved(result.saved);
+      onSavedChange?.(result.saved);
     } catch (problem) {
       setSaved(saved);
       onError(problem instanceof Error ? problem.message : LIBRARY_MESSAGES.updateFailed);

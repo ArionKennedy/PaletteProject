@@ -1,6 +1,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react-native';
 import MediaDetailsPage from '@/components/media-details-page';
+import { ShareButton } from '@/components/ui/share-button';
 import type { MediaDetail } from '@/types/mediaDetail';
 
 // Stack.Screen renders nothing meaningful in tests
@@ -11,6 +12,14 @@ jest.mock('expo-router', () => ({
 // LibraryAction brings in the Clerk/API dependency chain — not under test here
 jest.mock('@/components/library-action', () => ({
   LibraryAction: () => null,
+}));
+
+jest.mock('@/components/ui/share-button', () => ({
+  ShareButton: jest.fn(() => null),
+}));
+
+jest.mock('@/components/ui/share-modal', () => ({
+  ShareModal: () => null,
 }));
 
 jest.mock('@/hooks/use-theme', () => ({
@@ -92,6 +101,28 @@ describe('<MediaDetailsPage />', () => {
   });
 
 
+
+  test('shows the share button when the item is saved', async () => {
+    jest.mocked(ShareButton).mockClear();
+    await render(
+      <MediaDetailsPage media={mockMedia} error={null} metaText="" errorTitle="Movie" type="movie" shareable={true} />
+    );
+
+    expect(ShareButton).toHaveBeenCalled();
+  });
+
+
+
+  test('hides the share button when the item is not saved', async () => {
+    jest.mocked(ShareButton).mockClear();
+    await render(
+      <MediaDetailsPage media={mockMedia} error={null} metaText="" errorTitle="Movie" type="movie" shareable={false} />
+    );
+
+    expect(ShareButton).not.toHaveBeenCalled();
+  });
+
+  
 
   test('shows a "No poster" placeholder when posterUrl is null', async () => {
     await render(

@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
+import { render, screen, fireEvent, waitFor, userEvent } from '@testing-library/react-native';
 import { useAuth, useSignUp } from '@clerk/expo';
 import { SignUpForm } from '@/components/sign-up-form';
 import { router } from 'expo-router';
@@ -71,15 +71,14 @@ describe('<SignUpForm />', () => {
 
 
   test('shows an email validation error when the email is invalid', async () => {
+    const user = userEvent.setup();
     await render(<SignUpForm />);
 
-    await fireEvent.changeText(screen.getByTestId('email-input'), 'notanemail');
-    await fireEvent.changeText(screen.getByTestId('password-input'), 'password123');
-
-    await fireEvent.press(screen.getByText('Continue'));
+    await user.type(screen.getByTestId('email-input'), 'notanemail');
+    fireEvent(screen.getByTestId('email-input'), 'blur');
 
     await waitFor(() => {
-      expect(screen.getByText('Unable to Sign Up')).toBeTruthy();
+      expect(screen.getByText('Email address must be a valid email address.\nExample: user@example.com')).toBeTruthy();
     });
   });
 
@@ -98,14 +97,14 @@ describe('<SignUpForm />', () => {
 
     await fireEvent.changeText(screen.getByTestId('email-input'), 'user@example.com');
     await fireEvent.changeText(screen.getByTestId('username-input'), 'myusername');
-    await fireEvent.changeText(screen.getByTestId('password-input'), 'password123');
+    await fireEvent.changeText(screen.getByTestId('password-input'), 'password1234567');
     await fireEvent.press(screen.getByText('Continue'));
 
     await waitFor(() => {
       expect(mockPassword).toHaveBeenCalledWith({
         emailAddress: 'user@example.com',
         username: 'myusername',
-        password: 'password123',
+        password: 'password1234567',
       });
     });
   });
@@ -128,7 +127,7 @@ describe('<SignUpForm />', () => {
 
     await fireEvent.changeText(screen.getByTestId('email-input'), 'user@example.com');
     await fireEvent.changeText(screen.getByTestId('username-input'), 'myusername');
-    await fireEvent.changeText(screen.getByTestId('password-input'), 'password123');
+    await fireEvent.changeText(screen.getByTestId('password-input'), 'password1234567');
     await fireEvent.press(screen.getByText('Continue'));
 
     await waitFor(() => {
