@@ -25,7 +25,7 @@ describe('<IndexRoute />', () => {
 
     await render(<IndexRoute />);
 
-    expect(mockRedirectHref).toHaveBeenCalledWith('/(app)/(tabs)/movies');
+    expect(mockRedirectHref).toHaveBeenCalledWith('/(app)/(tabs)/explore');
   });
 
 

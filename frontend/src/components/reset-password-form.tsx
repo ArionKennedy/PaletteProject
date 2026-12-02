@@ -100,7 +100,7 @@ export function ResetPasswordForm() {
         // the newly created session (user is now signed in)
         await signIn.finalize({
           navigate: () => {
-            router.replace('/(app)/(tabs)/movies');
+            router.replace('/(app)/(tabs)/explore');
           },
         })
       }

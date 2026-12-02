@@ -86,7 +86,7 @@ export function SignUpForm() {
     if(signUp.status === 'complete'){
       await signUp.finalize({
         navigate: () => {
-          router.replace('/(app)/(tabs)/movies');
+          router.replace('/(app)/(tabs)/explore');
         },
       })
 

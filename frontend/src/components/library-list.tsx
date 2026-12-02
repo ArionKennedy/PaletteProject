@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { LIBRARY_MESSAGES } from '@/constants/logging';
 import { WEB_TAB_BAR_OFFSET } from '@/constants/moviesConstants';
 import { useTheme } from '@/hooks/use-theme';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/lib/theme';
+import { MaxContentWidth, Spacing } from '@/lib/theme';
 import { getLibraryPage } from '@/services/library';
 import type { LibraryMediaType, LibraryPage } from '@/types/library';
 
@@ -88,7 +88,7 @@ const styles = StyleSheet.create({
     gap: Spacing.three,
     paddingHorizontal: Spacing.four,
     paddingTop: Platform.OS === 'web' ? WEB_TAB_BAR_OFFSET + Spacing.three : Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.four,
+    paddingBottom: Spacing.four,
   },
   header: { gap: Spacing.two },
   webHeader: { gap: Spacing.two },

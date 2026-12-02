@@ -1,4 +1,3 @@
-
 import { useCallback, useRef, useState } from 'react';
 
 import {
@@ -15,6 +14,7 @@ import { Link, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import Movie from '@/components/movie';
+import MediaCategoryTabs from '@/components/media-category-tabs';
 import { PageHeader } from '@/components/page-header';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -27,7 +27,6 @@ import {
 import type { MediaSearchResult } from '@/types/mediaSearchResult';
 
 import {
-    BottomTabInset,
     MaxContentWidth,
     Spacing,
 } from '@/lib/theme';
@@ -56,6 +55,11 @@ type RequestStatus = 'loading' | 'refreshing' | 'idle';
 const MEDIA_TYPES = Object.keys(
     RECOMMENDATION_FILTERS
 ) as RecommendationMediaType[];
+
+const CATEGORY_TABS = MEDIA_TYPES.map(value => ({
+    value,
+    label: RECOMMENDATION_FILTERS[value].label,
+}));
 
 export default function RecommendationList() {
     const theme = useTheme();
@@ -191,6 +195,7 @@ export default function RecommendationList() {
 
     return (
         <SafeAreaView
+            edges={['top', 'left', 'right']}
             style={[
                 styles.container,
                 { backgroundColor: theme.background },
@@ -198,7 +203,10 @@ export default function RecommendationList() {
         >
             <View style={styles.contentWrapper}>
                 {Platform.OS !== 'web' && (
-                    <PageHeader title="Explore" />
+                    <PageHeader
+                        title="Recommended for You"
+                        titleSize={24}
+                    />
                 )}
 
                 <FlatList
@@ -213,70 +221,26 @@ export default function RecommendationList() {
                     }}
                     showsVerticalScrollIndicator={false}
                     contentContainerStyle={styles.listContent}
+                    ListHeaderComponentStyle={styles.headerContainer}
                     ListHeaderComponent={
                         <View style={styles.header}>
-                            <Text
-                                style={[
-                                    styles.heading,
-                                    { color: theme.text },
-                                ]}
-                            >
-                                Recommended for You
-                            </Text>
+                            {Platform.OS === 'web' && (
+                                <Text
+                                    accessibilityRole="header"
+                                    style={[
+                                        styles.heading,
+                                        { color: theme.text },
+                                    ]}
+                                >
+                                    Recommended for You
+                                </Text>
+                            )}
 
-                            <Text
-                                style={[
-                                    styles.subtitle,
-                                    { color: theme.textSecondary },
-                                ]}
-                            >
-                                Discover {mediaLabel} based on your interests.
-                            </Text>
-
-                            <View style={styles.filterContainer}>
-                                {MEDIA_TYPES.map(mediaType => {
-                                    const isSelected =
-                                        selectedType === mediaType;
-
-                                    return (
-                                        <Pressable
-                                            key={mediaType}
-                                            accessibilityRole="button"
-                                            accessibilityState={{
-                                                selected: isSelected,
-                                            }}
-                                            onPress={() =>
-                                                selectMediaType(mediaType)
-                                            }
-                                            style={({ pressed }) => [
-                                                styles.filterBubble,
-                                                {
-                                                    backgroundColor: isSelected
-                                                        ? theme.text
-                                                        : theme.backgroundElement,
-                                                    borderColor: isSelected
-                                                        ? theme.text
-                                                        : theme.textSecondary,
-                                                },
-                                                pressed && styles.pressed,
-                                            ]}
-                                        >
-                                            <Text
-                                                style={[
-                                                    styles.filterText,
-                                                    {
-                                                        color: isSelected
-                                                            ? theme.background
-                                                            : theme.text,
-                                                    },
-                                                ]}
-                                            >
-                                                {RECOMMENDATION_FILTERS[mediaType].label}
-                                            </Text>
-                                        </Pressable>
-                                    );
-                                })}
-                            </View>
+                            <MediaCategoryTabs
+                                tabs={CATEGORY_TABS}
+                                selected={selectedType}
+                                onSelect={selectMediaType}
+                            />
                         </View>
                     }
                     renderItem={({ item }) => (
@@ -321,46 +285,29 @@ const styles = StyleSheet.create({
     },
     list: {
         flex: 1,
+        width: '100%',
     },
     listContent: {
         paddingHorizontal: Spacing.four,
         paddingTop:
             Platform.OS === 'web' ? 90 : Spacing.three,
-        paddingBottom:
-            Platform.OS === 'web'
-                ? Spacing.three
-                : BottomTabInset + Spacing.three,
+        paddingBottom: Spacing.three,
         gap: Spacing.three,
         flexGrow: 1,
     },
+    headerContainer: {
+        width: '100%',
+        alignSelf: 'stretch',
+    },
     header: {
+        width: '100%',
+        alignSelf: 'stretch',
         gap: Spacing.two,
         marginBottom: Spacing.three,
     },
     heading: {
         fontSize: 24,
         fontWeight: '700',
-    },
-    subtitle: {
-        fontSize: 14,
-    },
-    filterContainer: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        gap: Spacing.two,
-        marginTop: Spacing.two,
-    },
-    filterBubble: {
-        paddingHorizontal: 16,
-        paddingVertical: 8,
-        borderRadius: 24,
-        borderWidth: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    filterText: {
-        fontSize: 13,
-        fontWeight: '600',
     },
     emptyContainer: {
         paddingVertical: Spacing.five,

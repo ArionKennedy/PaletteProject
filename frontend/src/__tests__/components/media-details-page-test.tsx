@@ -1,109 +1,116 @@
-import React from 'react';
-import { render, screen } from '@testing-library/react-native';
-import MediaDetailsPage from '@/components/media-details-page';
-import type { MediaDetail } from '@/types/mediaDetail';
 
-// Stack.Screen renders nothing meaningful in tests
+import React from 'react';
+import {
+    render,
+    screen,
+    waitFor,
+} from '@testing-library/react-native';
+
+import { movieLookup } from '@/services/lookup';
+import MovieDetailsPage from '@/app/(app)/(tabs)/search/[type]/[id]';
+import type { MovieLookupResult } from '@/types/movieLookupResult';
+
+// Mocks
+
+jest.mock('@/services/lookup', () => ({
+    movieLookup: jest.fn(),
+}));
+
+// Provide the media type and ID required by the unified detail route
 jest.mock('expo-router', () => ({
-  Stack: { Screen: () => null }
+    useLocalSearchParams: jest.fn(() => ({
+        type: 'movie',
+        id: '27205',
+    })),
+    Stack: {
+        Screen: () => null,
+    },
+    useFocusEffect: jest.fn(),
 }));
 
 // LibraryAction brings in the Clerk/API dependency chain — not under test here
 jest.mock('@/components/library-action', () => ({
-  LibraryAction: () => null,
+    LibraryAction: () => null,
 }));
 
 jest.mock('@/hooks/use-theme', () => ({
-  useTheme: () => ({
-    background: '#000000',
-    text: '#ffffff',
-    textSecondary: '#888888',
-    backgroundElement: '#111111',
-  }),
+    useTheme: () => ({
+        background: '#000000',
+        text: '#ffffff',
+        textSecondary: '#888888',
+        backgroundElement: '#111111',
+    }),
 }));
 
 // Fixtures
 
-const mockMedia: MediaDetail = {
-  externalId: '27205',
-  title: 'Inception',
-  posterUrl: 'https://example.com/inception.jpg',
-  releaseDate: '2010-07-16',
-  description: 'A thief who steals corporate secrets.',
+const mockMovie: MovieLookupResult = {
+    externalId: '27205',
+    mediaType: 'movie',
+    title: 'Inception',
+    releaseDate: '2010-07-16',
+    posterUrl: null,
+    description: 'A thief who steals corporate secrets.',
+    runtime: 148,
 };
 
 // Tests
 
-describe('<MediaDetailsPage />', () => {
+describe('<MovieDetailsPage />', () => {
+    test('does not show content before the movie data arrives', async () => {
+        (movieLookup as jest.Mock).mockImplementation(
+            () => new Promise(() => {})
+        );
 
+        await render(<MovieDetailsPage />);
 
-  test('shows a loading spinner when media has not loaded yet', async () => {
-    await render(
-      <MediaDetailsPage media={null} error={null} metaText="" errorTitle="Movie" type="movie" />
-    );
+        expect(screen.queryByText('Inception')).toBeNull();
+    });
 
-    // Neither content nor error should appear while loading
-    expect(screen.queryByText('No description available.')).toBeNull();
-    expect(screen.queryByText('No poster')).toBeNull();
-  });
+    test('renders the movie title, release year, runtime and description after the data loads', async () => {
+        (movieLookup as jest.Mock).mockResolvedValue(mockMovie);
 
+        await render(<MovieDetailsPage />);
 
+        await waitFor(() => {
+            expect(screen.getByText('Inception')).toBeTruthy();
 
-  test('shows an error message when there is an error', async () => {
-    await render(
-      <MediaDetailsPage
-        media={null}
-        error="Something went wrong"
-        metaText=""
-        errorTitle="Movie"
-        type="movie"
-      />
-    );
+            expect(
+                screen.getByText(
+                    'A thief who steals corporate secrets.'
+                )
+            ).toBeTruthy();
 
-    expect(screen.getByText('Something went wrong')).toBeTruthy();
-  });
+            expect(
+                screen.getByText('2010 · 2h 28m')
+            ).toBeTruthy();
+        });
+    });
 
+    test('shows an error message when the lookup fails', async () => {
+        (movieLookup as jest.Mock).mockRejectedValue(
+            new Error('Movie not found')
+        );
 
+        await render(<MovieDetailsPage />);
 
-  test('renders the media title and description when loaded', async () => {
-    await render(
-      <MediaDetailsPage media={mockMedia} error={null} metaText="2010 · 2h 28m" errorTitle="Movie" type="movie" />
-    );
+        await waitFor(() => {
+            expect(
+                screen.getByText('Movie not found')
+            ).toBeTruthy();
+        });
+    });
 
-    expect(screen.getByText('Inception')).toBeTruthy();
-    expect(screen.getByText('A thief who steals corporate secrets.')).toBeTruthy();
-    expect(screen.getByText('2010 · 2h 28m')).toBeTruthy();
-  });
+    test('shows "No poster" placeholder when posterUrl is null', async () => {
+        (movieLookup as jest.Mock).mockResolvedValue({
+            ...mockMovie,
+            posterUrl: null,
+        });
 
+        await render(<MovieDetailsPage />);
 
-
-  test('shows "No description available." when description is null', async () => {
-    await render(
-      <MediaDetailsPage
-        media={{ ...mockMedia, description: null }}
-        error={null}
-        metaText=""
-        errorTitle="Movie"
-        type="movie"
-      />
-    );
-
-    expect(screen.getByText('No description available.')).toBeTruthy();
-  });
-
-
-
-  test('shows a "No poster" placeholder when posterUrl is null', async () => {
-    await render(
-      <MediaDetailsPage
-        media={{ ...mockMedia, posterUrl: null }}
-        error={null}
-        metaText=""
-        errorTitle="Movie"
-        type="movie"
-      />
-    );
-
-    expect(screen.getByText('No poster')).toBeTruthy();
-  });
+        await waitFor(() => {
+            expect(screen.getByText('No poster')).toBeTruthy();
+        });
+    });
 });
