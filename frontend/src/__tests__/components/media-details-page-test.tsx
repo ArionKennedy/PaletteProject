@@ -1,10 +1,8 @@
-
 import React from 'react';
-import {
-    render,
-    screen,
-    waitFor,
-} from '@testing-library/react-native';
+import { render, screen, waitFor } from '@testing-library/react-native';
+import MediaDetailsPage from '@/components/media-details-page';
+import type { MediaDetail } from '@/types/mediaDetail';
+
 
 import { movieLookup } from '@/services/lookup';
 import MovieDetailsPage from '@/app/(app)/(tabs)/search/[type]/[id]';
@@ -39,6 +37,7 @@ jest.mock('@/services/reviews', () => ({
   saveReview: jest.fn(),
   deleteReview: jest.fn(),
 }));
+
 
 jest.mock('@/hooks/use-theme', () => ({
     useTheme: () => ({
@@ -117,7 +116,41 @@ describe('<MovieDetailsPage />', () => {
         await render(<MovieDetailsPage />);
 
         await waitFor(() => {
-            expect(screen.getByText('No poster')).toBeTruthy();
-        });
+          expect(screen.getByText('No poster')).toBeTruthy();
     });
+  });
+
+  test('shows "No description available." when description is null', async () => {
+    await render(
+      <MediaDetailsPage
+        media={{ ...mockMovie, description: null }}
+        error={null}
+        metaText=""
+        errorTitle="Movie"
+        type="movie"
+      />
+    );
+
+    expect(screen.getByText('No description available.')).toBeTruthy();
+  });
+
+
+
+
+  test('shows a "No poster" placeholder when posterUrl is null', async () => {
+    await render(
+      <MediaDetailsPage
+        media={{ ...mockMovie, posterUrl: null }}
+        error={null}
+        metaText=""
+        errorTitle="Movie"
+        type="movie"
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('No poster')).toBeTruthy();
+    });
+
+  });
 });

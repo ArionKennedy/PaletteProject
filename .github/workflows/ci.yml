@@ -33,6 +33,10 @@ jobs:
       - name: Run frontend tests
         run: node --test 'tests/frontend/**/*.test.cjs'
 
+      - name: Run Jest tests
+        working-directory: frontend
+        run: npx jest --ci --watchAll=false
+
   backend_tests:
     name: Backend Tests
     runs-on: ubuntu-latest

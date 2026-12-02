@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
+import { render, screen, fireEvent, waitFor, userEvent } from '@testing-library/react-native';
 import { useAuth, useSignUp } from '@clerk/expo';
 import { SignUpForm } from '@/components/sign-up-form';
 import { router } from 'expo-router';

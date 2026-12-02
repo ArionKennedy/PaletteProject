@@ -4,6 +4,7 @@ import { Image } from 'expo-image';
 import { Link, Stack, type Href } from 'expo-router';
 import { Star } from 'lucide-react-native';
 
+import { ShareModal } from '@/components/ui/share-modal';
 import { ActionButton } from '@/components/action-button';
 import { MediaActions } from '@/components/media-actions';
 import { ReviewModal } from '@/components/review-modal';
@@ -44,9 +45,10 @@ type MediaDetailsProps = {
 
 export default function MediaDetailsPage({ metaText, errorTitle, media, error, type, backHref }: MediaDetailsProps) {
   const theme = useTheme();
+  const [sharing, setSharing] = useState(false);
   const externalId = media?.externalId;
   const [review, setReview] = useState<MediaReview | null>(null);
-  const [reviewLoading, setReviewLoading] = useState(true);
+  const [reviewLoading, setReviewLoading] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
   const reviewRequest = useRef(0);
@@ -102,6 +104,7 @@ export default function MediaDetailsPage({ metaText, errorTitle, media, error, t
   }
 
   return (
+    <>
     <ScrollView
       style={{ backgroundColor: theme.background }}
       showsVerticalScrollIndicator={false}
@@ -131,7 +134,9 @@ export default function MediaDetailsPage({ metaText, errorTitle, media, error, t
         </View>
       )}
 
-      <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>{media.title}</Text>
+      <View style={styles.titleRow}>
+        <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>{media.title}</Text>
+      </View>
 
       <Text style={[styles.meta, { color: theme.textSecondary }]}>
         {metaText}
@@ -144,6 +149,7 @@ export default function MediaDetailsPage({ metaText, errorTitle, media, error, t
         showRateButton={!review && !reviewLoading && !reviewError}
         loading={reviewLoading}
         onOpenEditor={() => setReviewOpen(true)}
+        onShare={() => setSharing(true)}
       />
 
       {reviewError && (
@@ -207,6 +213,15 @@ export default function MediaDetailsPage({ metaText, errorTitle, media, error, t
         />
       )}
     </ScrollView>
+
+    <ShareModal
+      visible={sharing}
+      title={media.title}
+      posterUrl={media.posterUrl}
+      review={review}
+      onDismiss={() => setSharing(false)}
+    />
+    </>
   );
 }
 
