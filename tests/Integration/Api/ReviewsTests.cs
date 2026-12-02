@@ -134,6 +134,30 @@ public sealed class ReviewsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ExistingReviewCanBeUpdatedAfterRemovalFromLibrary()
+    {
+        using var viewer = await NewUserClient();
+        var (externalId, mediaId) = await SeedMedia("book", viewer.UserId);
+        var reviewPath = $"/api/me/reviews/book/{externalId}";
+
+        using (var response = await viewer.Client.PostAsJsonAsync(reviewPath, new MediaReview("Original", 3)))
+        {
+            response.EnsureSuccessStatusCode();
+        }
+
+        await RemoveLibraryLog(viewer.UserId, mediaId);
+
+        using (var response = await viewer.Client.PostAsJsonAsync(reviewPath, new MediaReview("Updated", 5)))
+        {
+            response.EnsureSuccessStatusCode();
+        }
+
+        var saved = await viewer.Client.GetFromJsonAsync<MediaReview>(reviewPath);
+        Assert.Equal(5, saved!.Rating);
+        Assert.Equal("Updated", saved.Body);
+    }
+
+    [Fact]
     public async Task ReviewRequiresTheMediaToBeInTheCurrentUsersLibrary()
     {
         using var owner = await NewUserClient();
@@ -225,6 +249,15 @@ public sealed class ReviewsTests : IAsyncLifetime
 
         await db.SaveChangesAsync();
         return (externalId, mediaId);
+    }
+
+    private async Task RemoveLibraryLog(string clerkId, Guid mediaId)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PaletteDbContext>();
+        await db.UserMediaLogs
+            .Where(log => log.User.ClerkId == clerkId && log.MediaId == mediaId)
+            .ExecuteDeleteAsync();
     }
 
     private async Task AddLibraryLog(string clerkId, Guid mediaId)

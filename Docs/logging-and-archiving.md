@@ -28,7 +28,7 @@ Use `movie`, `tv`, `book` or `game` for `{type}`. The item ID is the provider's 
 - `POST /api/me/reviews/{type}/{externalId}` creates or replaces the review and returns it. `rating` is required (`1`–`5`); `body` is optional.
 - `DELETE /api/me/reviews/{type}/{externalId}` removes the review and returns `200 OK` with an empty body.
 
-- Note: The media item must already exist in the user's library; otherwise the review request returns `404`.
+- Note: Creating a review requires the media item to be in the user's library; otherwise `POST` returns `404`. An existing review can still be updated after the title is removed from the library.
 
 ## Authentication
 
