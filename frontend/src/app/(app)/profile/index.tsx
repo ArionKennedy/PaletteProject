@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Platform } from 'react-native';
 import { Stack } from 'expo-router';
 import { useUser } from '@clerk/expo';
@@ -6,6 +6,8 @@ import { Film, Tv, BookOpen, Gamepad2, type LucideIcon } from 'lucide-react-nati
 import { useTheme } from '@/hooks/use-theme';
 import { Spacing } from '@/lib/theme';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { ShareButton } from '@/components/ui/share-button';
+import ShareableStats, { type ShareableStatsRef } from '@/components/ui/shareable-stats';
 import { getLibraryCounts } from '@/services/library';
 import type { LibraryCounts } from '@/types/library';
 
@@ -13,6 +15,7 @@ export default function ProfilePage() {
   const { user } = useUser();
   const theme = useTheme();
   const [counts, setCounts] = useState<LibraryCounts | null>(null);
+  const shareableRef = useRef<ShareableStatsRef>(null);
 
   const loadCounts = useCallback(async () => {
     try {
@@ -28,6 +31,10 @@ export default function ProfilePage() {
   const movieHours = counts?.movieMinutes != null
     ? Math.floor(counts.movieMinutes / 60)
     : null;
+
+  const handleShare = async () => {
+    await shareableRef.current?.share();
+  };
 
   return (
     <>
@@ -62,7 +69,24 @@ export default function ProfilePage() {
           </View>
         )}
 
+        {counts && (
+          <View style={styles.shareRow}>
+            <ShareButton onShare={handleShare} />
+          </View>
+        )}
+
       </View>
+
+      {counts && user?.username && (
+        <View style={styles.offscreen}>
+          <ShareableStats
+            ref={shareableRef}
+            username={user.username}
+            counts={counts}
+            movieHours={movieHours}
+          />
+        </View>
+      )}
     </>
   );
 }
@@ -110,6 +134,9 @@ const styles = StyleSheet.create({
   cards: {
     gap: Spacing.two,
   },
+  shareRow: {
+    alignItems: 'center',
+  },
   card: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -131,5 +158,10 @@ const styles = StyleSheet.create({
   cardCount: {
     fontSize: 24,
     fontWeight: '700',
+  },
+  offscreen: {
+    position: 'absolute',
+    top: -9999,
+    left: -9999,
   },
 });
