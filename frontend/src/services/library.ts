@@ -1,6 +1,6 @@
 import { LIBRARY_MESSAGES, LOGGING_REQUEST_TIMEOUT_MS } from '@/constants/logging';
 import { fetchWithAuth } from '@/services/api';
-import type { LibraryCounts, LibraryMediaType, LibraryPage, LibraryPreviews, LibrarySavedStatus, Library } from '@/types/library';
+import type { LibraryCounts, LibraryMediaType, LibraryPage, LibraryPreviews, LibrarySavedStatus } from '@/types/library';
 
 const LIBRARY_PATH = '/api/me/library';
 
@@ -28,10 +28,6 @@ async function requestLibrary<T>(path: string, method: 'GET' | 'PUT' | 'DELETE' 
     throw new Error(LIBRARY_MESSAGES.signInRequired);
   }
   throw new Error(failureMessage);
-}
-
-export function getLibraryCounts() {
-  return requestLibrary<LibraryCounts>(LIBRARY_PATH);
 }
 
 export function getLibraryCounts() {
