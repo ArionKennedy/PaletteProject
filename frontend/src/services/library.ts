@@ -1,6 +1,6 @@
 import { LIBRARY_MESSAGES, LOGGING_REQUEST_TIMEOUT_MS } from '@/constants/logging';
 import { fetchWithAuth } from '@/services/api';
-import type { LibraryCounts, LibraryMediaType, LibraryPage, LibraryPreviews, LibrarySavedStatus, LibraryMembership } from '@/types/library';
+import type { LibraryCounts, LibraryMediaType, LibraryPage, LibraryPreviews, LibrarySavedStatus, Library } from '@/types/library';
 
 const LIBRARY_PATH = '/api/me/library';
 
