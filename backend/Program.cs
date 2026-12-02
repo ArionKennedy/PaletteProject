@@ -65,9 +65,12 @@ builder.Services.AddRecommendationFeature();
 // Configure CORS.
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("FrontendDev", policy =>
+    options.AddPolicy("Frontend", policy =>
     {
-        policy.WithOrigins("http://localhost:8081")
+        policy.WithOrigins(
+                  "http://localhost:8081",
+                  "https://arionkennedy.github.io"
+              )
               .AllowAnyHeader()
               .AllowAnyMethod();
     });
@@ -109,7 +112,7 @@ var app = builder.Build();
 // Configure error handling.
 app.UseExceptionHandler();
 
-app.UseCors("FrontendDev");
+app.UseCors("Frontend");
 
 // Development configuration.
 if (app.Environment.IsDevelopment())
