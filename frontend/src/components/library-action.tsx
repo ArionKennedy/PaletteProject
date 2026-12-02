@@ -20,7 +20,6 @@ type LibraryActionProps = {
   type: LibraryMediaType;
   externalId: string;
   initialSaved?: boolean;
-  shareable?: boolean;
   onError: (message: string | null) => void;
   onSavedChange?: (saved: boolean) => void;
 };
