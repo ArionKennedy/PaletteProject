@@ -6,7 +6,8 @@
     "frontend": "npm --prefix frontend start"
   },
   "devDependencies": {
-    "concurrently": "^9.0.0"
+    "concurrently": "^9.0.0",
+    "gh-pages": "^6.3.0"
   },
   "dependencies": {
     "@testing-library/react-native": "^14.1.0",
