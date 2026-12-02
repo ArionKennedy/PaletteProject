@@ -62,7 +62,7 @@ export function MediaLogCard({ item, onOpen }: MediaLogProps) {
             <Text variant="small" style={{ color: theme.textSecondary }}>
               {item.releaseDate ? `Released · ${item.releaseDate}` : 'Release date unknown'}
             </Text>
-            <Text variant="small" style={{ color: theme.textSecondary }}>
+            <Text variant="small" style={[styles.consumption, { color: theme.textSecondary }]}>
               {getMediaConsumptionLabel(item.mediaType)} · {item.savedAt?.slice(0, 10) ?? 'Date unknown'}
             </Text>
             </View>
@@ -131,8 +131,8 @@ export function MediaLogCard({ item, onOpen }: MediaLogProps) {
 
 const styles = StyleSheet.create({
   row: {
-    flexDirection: 'row',
-    alignItems: Platform.OS === 'web' ? 'center' : 'flex-start',
+    flexDirection: Platform.OS === 'web' ? 'row' : 'column',
+    alignItems: Platform.OS === 'web' ? 'center' : 'stretch',
     padding: Spacing.three,
     borderRadius: Spacing.two,
     marginBottom: Spacing.two,
@@ -146,6 +146,7 @@ const styles = StyleSheet.create({
   webMedia: { flex: 1 },
   metadata: { flex: 1, minWidth: 0, gap: 6 },
   mediaType: { marginBottom: 6 },
+  consumption: { marginBottom: Platform.OS === 'web' ? 0 : Spacing.two },
   pressed: { opacity: 0.7 },
   rating: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.two },
   ratingLabel: { fontSize: 16, fontWeight: '700', lineHeight: 16 },

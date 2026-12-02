@@ -10,6 +10,7 @@ type ActionButtonProps = {
   label: string;
   variant: ActionButtonVariant;
   onPress: () => void;
+  onPressIn?: () => void;
   disabled?: boolean;
   backgroundColor?: string;
   hoverBackgroundColor?: string;
@@ -19,6 +20,7 @@ export function ActionButton({
   label,
   variant,
   onPress,
+  onPressIn,
   disabled = false,
   backgroundColor = 'rgba(0, 0, 0, 0.25)',
   hoverBackgroundColor = 'rgba(0, 0, 0, 0.4)',
@@ -37,7 +39,10 @@ export function ActionButton({
       disabled={disabled}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
-      onPressIn={() => setPressed(true)}
+      onPressIn={() => {
+        setPressed(true);
+        onPressIn?.();
+      }}
       onPressOut={() => setPressed(false)}
       onPress={onPress}
       style={({ pressed: isPressed }) => [
