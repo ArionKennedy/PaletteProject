@@ -33,6 +33,13 @@ jest.mock('@/components/library-action', () => ({
     LibraryAction: () => null,
 }));
 
+// Reviews also import the Clerk/API chain — keep these suites isolated.
+jest.mock('@/services/reviews', () => ({
+  getReview: jest.fn().mockResolvedValue(null),
+  saveReview: jest.fn(),
+  deleteReview: jest.fn(),
+}));
+
 jest.mock('@/hooks/use-theme', () => ({
     useTheme: () => ({
         background: '#000000',

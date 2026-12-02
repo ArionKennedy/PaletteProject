@@ -1,3 +1,5 @@
+using Backend.Constants;
+
 namespace Backend.Shared.Models;
 
 public sealed record MovieLookupResult(
@@ -13,4 +15,5 @@ public sealed record MovieLookupResult(
         Title,
         ReleaseDate,
         Description,
-        PosterUrl);
+        PosterUrl,
+        MediaConstants.MEDIA_TYPE_MOVIE);

@@ -1,3 +1,5 @@
+using Backend.Constants;
+
 namespace Backend.Shared.Models;
 
 public sealed record TvLookupResult(
@@ -7,4 +9,4 @@ public sealed record TvLookupResult(
     string? Description,
     string? PosterUrl,
     int? NumberOfSeasons)
-    : MediaLookupResult(ExternalId, Title, ReleaseDate, Description, PosterUrl);
+    : MediaLookupResult(ExternalId, Title, ReleaseDate, Description, PosterUrl, MediaConstants.MEDIA_TYPE_TV);

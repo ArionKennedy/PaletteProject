@@ -110,6 +110,7 @@ public class PaletteDbContext : DbContext
         modelBuilder.Entity<Review>(entity =>
         {
             entity.ToTable("REVIEWS");
+            entity.HasIndex(r => new { r.UserId, r.MediaId }).IsUnique();
 
             entity.HasOne(r => r.User)
                 .WithMany()

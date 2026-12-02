@@ -60,6 +60,9 @@ function createRenderer(modules = {}) {
     'expo-router': {
       Link: 'Link',
       Stack: { Screen: 'Screen' },
+      useRouter() {
+        return { push() {} };
+      },
       useFocusEffect(callback) {
         const i = index++;
         if (slots[i] === callback) return;
@@ -123,6 +126,7 @@ test('Library categories reload on refocus without refetching on unrelated rende
   let externalId = '123';
   const renderer = createRenderer({
     '@/components/movie': {},
+    '@/components/media-log-card': { MediaLogCard: 'MediaLogCard' },
     '@/components/ui/button': {},
     '@/services/library': {
       async getLibraryPage(type, page) {
@@ -241,7 +245,17 @@ test('detail action uses the provided saved status, switches immediately, and ro
   let reads = 0;
   let resolveMutation, rejectMutation;
   const renderer = createRenderer({
-    'lucide-react-native': { Minus: 'Minus', Plus: 'Plus' },
+    '@/components/ui/select': {
+      Select: 'Select',
+      SelectContent: 'SelectContent',
+      SelectItem: 'SelectItem',
+      SelectTrigger: 'SelectTrigger',
+      SelectValue: 'SelectValue',
+    },
+    '@/types/mediaLookupResult': {
+      getMediaConsumptionLabel: type => type === 'book' ? 'Read' : 'Watched',
+      getMediaNonConsumptionLabel: type => type === 'book' ? 'Not Read' : 'Not Watched',
+    },
     '@/services/library': {
       async getLibrarySavedStatus() {
         reads++;
@@ -260,26 +274,36 @@ test('detail action uses the provided saved status, switches immediately, and ro
   const props = { type: 'tv', externalId: '42', initialSaved: false, onError: message => errors.push(message) };
   const subject = () => LibraryAction(props);
 
-  const add = await renderer.render(subject);
+  const initial = await renderer.render(subject);
   assert.equal(reads, 0);
-  assert.equal(add.props.children.type, 'Plus');
-  const attempt = add.props.onPress();
+  assert.equal(initial.type, 'Select');
+  assert.equal(initial.props.value.value, 'not-saved');
+  assert.equal(initial.props.value.label, 'Not Watched');
+  assert.deepEqual(
+    findNodes(initial, node => node.props?.label).map(node => node.props.label),
+    ['Watched', 'Not Watched'],
+  );
+
+  initial.props.onValueChange({ value: 'saved', label: 'Watched' });
   const saving = await renderer.render(subject);
-  assert.equal(saving.props.children.type, 'Minus');
+  assert.equal(saving.props.value.value, 'saved');
+  assert.equal(saving.props.value.label, 'Watched');
   assert.equal(saving.props.disabled, true);
 
   rejectMutation(new Error(LIBRARY_MESSAGES.updateFailedRetry));
-  await attempt;
+  await new Promise(resolve => setImmediate(resolve));
   const restored = await renderer.render(subject);
-  assert.equal(restored.props.children.type, 'Plus');
+  assert.equal(restored.props.value.value, 'not-saved');
+  assert.equal(restored.props.value.label, 'Not Watched');
   assert.equal(errors.at(-1), LIBRARY_MESSAGES.updateFailedRetry);
 
-  const retry = restored.props.onPress();
+  restored.props.onValueChange({ value: 'saved', label: 'Watched' });
   resolveMutation({ saved: true });
-  await retry;
-  const remove = await renderer.render(subject);
-  assert.equal(remove.props.accessibilityLabel, 'Remove from My Library');
-  assert.equal(remove.props.disabled, false);
+  await new Promise(resolve => setImmediate(resolve));
+  const updated = await renderer.render(subject);
+  assert.equal(updated.props.value.value, 'saved');
+  assert.equal(updated.props.value.label, 'Watched');
+  assert.equal(updated.props.disabled, false);
   assert.deepEqual(mutations, [['tv', '42', true], ['tv', '42', true]]);
 });
 

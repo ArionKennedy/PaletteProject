@@ -20,7 +20,7 @@ export default function LibraryCategoryScreen() {
       <View style={styles.message}>
         <Stack.Screen options={{ title: 'My Library' }} />
         <Text style={{ color: theme.text }}>{LIBRARY_MESSAGES.unavailableList}</Text>
-        <Link href="/my-library" style={{ color: theme.text }}>Back to My Library</Link>
+        <Link href="/my-library" style={{ color: theme.text }}>Back</Link>
       </View>
     );
   }
