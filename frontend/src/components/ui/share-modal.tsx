@@ -1,15 +1,17 @@
 import { useEffect, useRef } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import ShareableMedia, { type ShareableMediaRef } from './shareable-media';
+import type { MediaReview } from '@/types/review';
 
 type ShareModalProps = {
   visible: boolean;
   title: string;
   posterUrl?: string | null;
+  review?: MediaReview | null;
   onDismiss: () => void;
 };
 
-export function ShareModal({ visible, title, posterUrl, onDismiss }: ShareModalProps) {
+export function ShareModal({ visible, title, posterUrl, review, onDismiss }: ShareModalProps) {
   const shareableRef = useRef<ShareableMediaRef>(null);
 
   useEffect(() => {
@@ -28,7 +30,7 @@ export function ShareModal({ visible, title, posterUrl, onDismiss }: ShareModalP
     <Modal visible={visible} transparent animationType="fade">
       <Pressable style={styles.backdrop} onPress={onDismiss}>
         <View style={styles.cardWrapper}>
-          <ShareableMedia ref={shareableRef} title={title} posterUrl={posterUrl} />
+          <ShareableMedia ref={shareableRef} title={title} posterUrl={posterUrl} review={review} />
         </View>
       </Pressable>
     </Modal>

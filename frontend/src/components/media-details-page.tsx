@@ -224,6 +224,7 @@ export default function MediaDetailsPage({ metaText, errorTitle, media, error, t
       visible={sharing}
       title={media.title}
       posterUrl={media.posterUrl}
+      review={review}
       onDismiss={() => setSharing(false)}
     />
     </>

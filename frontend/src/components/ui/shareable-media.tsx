@@ -1,8 +1,10 @@
 import React, { useRef, forwardRef, useImperativeHandle } from 'react';
 import { View, StyleSheet, Text, Share } from 'react-native';
 import { Image } from 'expo-image';
+import { Star } from 'lucide-react-native';
 import { captureRef } from 'react-native-view-shot';
 import { useTheme } from '@/hooks/use-theme';
+import type { MediaReview } from '@/types/review';
 
 export type ShareableMediaRef = {
   share: () => Promise<void>;
@@ -11,10 +13,11 @@ export type ShareableMediaRef = {
 type ShareableMediaProps = {
   title: string;
   posterUrl?: string | null;
+  review?: MediaReview | null;
 };
 
 const ShareableMedia = forwardRef<ShareableMediaRef, ShareableMediaProps>(
-  ({ title, posterUrl }, ref) => {
+  ({ title, posterUrl, review }, ref) => {
     const viewRef = useRef<View>(null);
     const theme = useTheme();
     const imageLoadedRef = useRef(!posterUrl);
@@ -46,6 +49,21 @@ const ShareableMedia = forwardRef<ShareableMediaRef, ShareableMediaProps>(
           <Image source={{ uri: posterUrl }} style={styles.poster} contentFit="cover" onLoad={handleImageLoad} />
         )}
         <Text style={[styles.title, { color: theme.text }]}>{title}</Text>
+        {review && (
+          <View style={styles.stars}>
+            {[1, 2, 3, 4, 5].map(value => (
+              <Star
+                key={value}
+                size={20}
+                color="#F5C518"
+                fill={value <= review.rating ? '#F5C518' : 'transparent'}
+              />
+            ))}
+          </View>
+        )}
+        {review?.body && (
+          <Text style={[styles.review, { color: theme.textSecondary }]}>{review.body}</Text>
+        )}
       </View>
     );
   }
@@ -67,6 +85,18 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 20,
     fontWeight: '700',
+    textAlign: 'center',
+  },
+  stars: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    marginTop: 10,
+  },
+  review: {
+    marginTop: 8,
+    fontSize: 14,
+    lineHeight: 20,
     textAlign: 'center',
   },
 });
