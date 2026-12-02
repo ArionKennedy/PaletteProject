@@ -52,7 +52,7 @@ export function MediaActions({
           />
         )}
         {loading && <ActivityIndicator size="small" color={theme.textSecondary} />}
-        <ShareButton onShare={async () => onShare()} />
+        {librarySaved && <ShareButton onShare={async () => onShare()} />}
       </View>
 
       {libraryError && (
