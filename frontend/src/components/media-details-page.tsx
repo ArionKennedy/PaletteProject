@@ -4,7 +4,6 @@ import { Image } from 'expo-image';
 import { Link, Stack, type Href } from 'expo-router';
 import { Star } from 'lucide-react-native';
 
-import { LibraryAction } from '@/components/library-action';
 import { ShareModal } from '@/components/ui/share-modal';
 import { ActionButton } from '@/components/action-button';
 import { MediaActions } from '@/components/media-actions';
@@ -46,7 +45,6 @@ type MediaDetailsProps = {
 
 export default function MediaDetailsPage({ metaText, errorTitle, media, error, type, backHref }: MediaDetailsProps) {
   const theme = useTheme();
-  const [libraryError, setLibraryError] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
   const externalId = media?.externalId;
   const [review, setReview] = useState<MediaReview | null>(null);
@@ -139,10 +137,6 @@ export default function MediaDetailsPage({ metaText, errorTitle, media, error, t
       <View style={styles.titleRow}>
         <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>{media.title}</Text>
       </View>
-      
-      {libraryError && (
-        <Text accessibilityRole="alert" style={{ color: theme.textSecondary }}>{libraryError}</Text>
-      )}
 
       <Text style={[styles.meta, { color: theme.textSecondary }]}>
         {metaText}
