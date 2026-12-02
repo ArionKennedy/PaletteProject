@@ -9,8 +9,7 @@ Palette uses unit tests and integration tests to verify application behaviour an
 The backend regression suite covers:
 
 - Search and lookup for movies, TV shows, books, and games.
-
-- My Library membership, category previews, and cover persistence.
+- My Library saved status, category previews, and cover persistence.
 - Input validation, boundary values, missing data, and failure handling.
 - External-provider request construction and response processing.
 - HTTP response contracts and application middleware.
@@ -334,13 +333,13 @@ Exclusion rules should be kept consistent between local and CI reports and docum
 
 ### Latest Test Results
 
-Last verified locally: November 19, 2026.
+Last verified locally: December 1, 2026.
 
-- **Full backend suite: 570 passed with no failures or skips.**
-- **Line coverage: 99.6% — 1188 of 1192 lines.**
-- **Branch coverage: 96.1% — 200 of 208 branches.**
+- **Full backend suite: 572 passed with no failures or skips.**
+- **Line coverage: 99.7% — 1189 of 1192 lines.**
+- **Branch coverage: 96.6% — 201 of 208 branches.**
 
-![Backend coverage report](evidence/backend-test-coverage-11-19-igdb.png)
+![Backend coverage report](evidence/backend-test-coverage-12-01.png)
 
 ### Continuous Integration
 

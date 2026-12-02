@@ -71,7 +71,7 @@ public sealed class LibraryService(PaletteDbContext db, LookupService lookup)
     {
         var latestLogs = db.UserMediaLogs.Where(log => log.UserId == userId)
             .GroupBy(log => log.MediaId)
-            .Select(group => new { MediaId = group.Key, Date = group.Max(log => log.LoggedDate) });
+            .Select(group => new { MediaId = group.Key, Date = group.Max(log => log.LoggedAt) });
         return (
             from media in MediaForType(type)
             join log in latestLogs on media.MediaId equals log.MediaId
@@ -82,11 +82,11 @@ public sealed class LibraryService(PaletteDbContext db, LookupService lookup)
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<LibraryMembership> GetMembership(
+    public async Task<LibrarySavedStatus> GetSavedStatus(
         Guid userId, string type, string externalId, CancellationToken cancellationToken)
     {
         externalId = NormalizeId(type, externalId);
-        return new LibraryMembership(await LogsForItem(type, externalId)
+        return new LibrarySavedStatus(await LogsForItem(type, externalId)
             .AnyAsync(log => log.UserId == userId, cancellationToken));
     }
 
@@ -96,7 +96,7 @@ public sealed class LibraryService(PaletteDbContext db, LookupService lookup)
             .AnyAsync(log => log.User.ClerkId == clerkId, cancellationToken);
     }
 
-    public async Task<LibraryMembership> SetMembership(
+    public async Task<LibrarySavedStatus> SetSavedStatus(
         Guid userId, string type, string externalId, bool saved, CancellationToken cancellationToken)
     {
         externalId = NormalizeId(type, externalId);
@@ -153,14 +153,14 @@ public sealed class LibraryService(PaletteDbContext db, LookupService lookup)
                     LogId = Guid.NewGuid(),
                     UserId = userId,
                     MediaId = mediaId.Value,
-                    LoggedDate = DateOnly.FromDateTime(DateTime.UtcNow)
+                    LoggedAt = DateTime.UtcNow,
                 });
                 await db.SaveChangesAsync(cancellationToken);
             }
         }
 
         await transaction.CommitAsync(cancellationToken);
-        return new LibraryMembership(saved);
+        return new LibrarySavedStatus(saved);
     }
 
     private IQueryable<UserMediaLog> LogsForItem(string type, string externalId)
