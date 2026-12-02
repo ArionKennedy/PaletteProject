@@ -144,24 +144,13 @@ describe('<MovieDetailsPage />', () => {
 
 
 
-  test('shows the share button when the item is saved', async () => {
+  test('shows the share button', async () => {
     jest.mocked(ShareButton).mockClear();
     await render(
-      <MediaDetailsPage media={mockMovie} error={null} metaText="" errorTitle="Movie" type="movie" shareable={true} />
+      <MediaDetailsPage media={mockMovie} error={null} metaText="" errorTitle="Movie" type="movie" />
     );
 
     expect(ShareButton).toHaveBeenCalled();
-  });
-
-
-
-  test('hides the share button when the item is not saved', async () => {
-    jest.mocked(ShareButton).mockClear();
-    await render(
-      <MediaDetailsPage media={mockMovie} error={null} metaText="" errorTitle="Movie" type="movie" shareable={false} />
-    );
-
-    expect(ShareButton).not.toHaveBeenCalled();
   });
 
   

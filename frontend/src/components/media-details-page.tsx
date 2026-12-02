@@ -5,7 +5,6 @@ import { Link, Stack, type Href } from 'expo-router';
 import { Star } from 'lucide-react-native';
 
 import { LibraryAction } from '@/components/library-action';
-import { ShareButton } from '@/components/ui/share-button';
 import { ShareModal } from '@/components/ui/share-modal';
 import { ActionButton } from '@/components/action-button';
 import { MediaActions } from '@/components/media-actions';
@@ -40,24 +39,18 @@ type MediaDetailsProps = {
   metaText: string;
   errorTitle: string;
   media: MediaDetail | null;
-  shareable?: boolean;
   error: string | null;
   type: LibraryMediaType;
   backHref?: Href;
 };
 
-export default function MediaDetailsPage({ metaText, errorTitle, media, shareable, error, type, backHref }: MediaDetailsProps) {
+export default function MediaDetailsPage({ metaText, errorTitle, media, error, type, backHref }: MediaDetailsProps) {
   const theme = useTheme();
   const [libraryError, setLibraryError] = useState<string | null>(null);
-  const [isSaved, setIsSaved] = useState(shareable ?? false);
   const [sharing, setSharing] = useState(false);
-
-  useEffect(() => {
-    if (shareable !== undefined) setIsSaved(shareable);
-  }, [shareable]);
   const externalId = media?.externalId;
   const [review, setReview] = useState<MediaReview | null>(null);
-  const [reviewLoading, setReviewLoading] = useState(true);
+  const [reviewLoading, setReviewLoading] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
   const reviewRequest = useRef(0);
@@ -145,11 +138,8 @@ export default function MediaDetailsPage({ metaText, errorTitle, media, shareabl
 
       <View style={styles.titleRow}>
         <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>{media.title}</Text>
-        <LibraryAction onSavedChange={setIsSaved} type={type} externalId={media.externalId} initialSaved={media.saved} onError={setLibraryError} />
-        {isSaved && (
-          <ShareButton onShare={async () => setSharing(true)} />
-        )}
       </View>
+      
       {libraryError && (
         <Text accessibilityRole="alert" style={{ color: theme.textSecondary }}>{libraryError}</Text>
       )}
@@ -165,6 +155,7 @@ export default function MediaDetailsPage({ metaText, errorTitle, media, shareabl
         showRateButton={!review && !reviewLoading && !reviewError}
         loading={reviewLoading}
         onOpenEditor={() => setReviewOpen(true)}
+        onShare={() => setSharing(true)}
       />
 
       {reviewError && (

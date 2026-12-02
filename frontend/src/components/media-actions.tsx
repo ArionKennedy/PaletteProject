@@ -3,6 +3,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { ActionButton } from '@/components/action-button';
 import { LibraryAction } from '@/components/library-action';
+import { ShareButton } from '@/components/ui/share-button';
 import { useTheme } from '@/hooks/use-theme';
 import { Spacing } from '@/lib/theme';
 import type { LibraryMediaType } from '@/types/library';
@@ -14,6 +15,7 @@ type MediaActionsProps = {
   showRateButton: boolean;
   loading: boolean;
   onOpenEditor: () => void;
+  onShare: () => void;
 };
 
 export function MediaActions({
@@ -23,6 +25,7 @@ export function MediaActions({
   showRateButton,
   loading,
   onOpenEditor,
+  onShare,
 }: MediaActionsProps) {
   const theme = useTheme();
   const [librarySaved, setLibrarySaved] = useState(initialSaved);
@@ -49,6 +52,7 @@ export function MediaActions({
           />
         )}
         {loading && <ActivityIndicator size="small" color={theme.textSecondary} />}
+        <ShareButton onShare={async () => onShare()} />
       </View>
 
       {libraryError && (

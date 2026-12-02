@@ -28,7 +28,7 @@ export function MediaDetails({ id, type, backHref }: { id: string; type: Library
     return () => controller.abort();
   }, [type, id]);
 
-  return <MediaDetailsPage shareable={media?.saved} media={media} error={error} metaText={media ? getMetaText(media) : ''}
+  return <MediaDetailsPage media={media} error={error} metaText={media ? getMetaText(media) : ''}
     errorTitle={titles[type]} type={type} backHref={backHref} />;
 }
 
