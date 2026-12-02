@@ -9,6 +9,10 @@ export const Colors = {
   backgroundElement: '#212225',
   backgroundSelected: '#2E3135',
   textSecondary: '#B0B4BA',
+  border: '#3C4046',
+  borderHover: '#555A61',
+  control: '#0E0F11',
+  controlHover: '#1A1B1E',
 } as const;
 
 export type ThemeColor = keyof typeof Colors;
@@ -48,7 +52,7 @@ export const Spacing = {
   six: 64,
 } as const;
 
-export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
+
 export const MaxContentWidth = 800;
  
 export const THEME = {

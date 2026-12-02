@@ -14,22 +14,26 @@ This document provides an overview of the API contracts between the Palette fron
 
 The backend provides two endpoints for searching media and retrieving item details.
 
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/api/search/{type}` | Search for media by title. |
-| GET | `/api/lookup/{type}/{id}` | Retrieve details of a specific media item. |
+| Method | Endpoint                  | Description                                |
+| ------ | ------------------------- | ------------------------------------------ |
+| GET    | `/api/search/{type}`      | Search for media by title.                 |
+| GET    | `/api/lookup/{type}/{id}` | Retrieve details of a specific media item. |
 
-Movies and TV shows use TMDB. Books use Google Books.
+Movies and TV shows use TMDB. Books use Google Books. Games use IGDB.
 
 For request parameters, response formats, error handling, and examples, see [Search & Lookup API Contract](search-api.md).
 
 ## 3. My Library
 
-My Library exposes authenticated endpoints for category previews, paginated lists, and adding or removing saved media. Detail requests can include the signed-in user's saved state with `?includeLibrary=true`.
+My Library exposes authenticated endpoints for category previews, paginated lists, and adding or removing saved media. Detail requests can include the signed-in user's saved state with `?includeLibrary=true`. Library list items also includse the current user's review for a saved media when one exists.
 
 See the [My Library API contract](logging-and-archiving.md#api).
 
-## 4. Authentication
+## 4. Reviews & Ratings
+
+Authenticated rating and review endpoints are part of the My Library flow. See the [Reviews & Ratings API contract](logging-and-archiving.md#reviews).
+
+## 5. Authentication
 
 Clerk manages authentication for Palette and is the source of truth for user identity and profile data.
 

@@ -49,7 +49,7 @@ public class UserMediaLogDatabaseTests
             LogId = logId,
             UserId = userId,
             MediaId = mediaId,
-            LoggedDate = DateOnly.FromDateTime(DateTime.UtcNow)
+            LoggedAt = DateTime.UtcNow
         };
 
         // act
@@ -96,7 +96,7 @@ public class UserMediaLogDatabaseTests
             LogId = Guid.NewGuid(),
             UserId = Guid.NewGuid(), // Nonexistent user
             MediaId = mediaId,
-            LoggedDate = DateOnly.FromDateTime(DateTime.UtcNow)
+            LoggedAt = DateTime.UtcNow
         };
 
         db.Set<UserMediaLog>().Add(log);
@@ -144,7 +144,7 @@ public class UserMediaLogDatabaseTests
             LogId = logId,
             UserId = userId,
             MediaId = mediaId,
-            LoggedDate = DateOnly.FromDateTime(DateTime.UtcNow)
+            LoggedAt = DateTime.UtcNow
         };
 
         db.Set<User>().Add(user);
@@ -204,7 +204,7 @@ public class UserMediaLogDatabaseTests
             UserId = userId,
             MediaId = Guid.NewGuid(),
             Status = "watched",
-            LoggedDate = new DateOnly(2026, 1, 2),
+            LoggedAt = new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc),
         });
 
         var exception = await Assert.ThrowsAsync<DbUpdateException>(
@@ -232,7 +232,7 @@ public class UserMediaLogDatabaseTests
         var testTime = new DateTime(
             2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
 
-        var loggedDate = new DateOnly(2026, 1, 2);
+        var loggedAt = new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc);
 
         var firstUserId = Guid.NewGuid();
         var secondUserId = Guid.NewGuid();
@@ -283,7 +283,7 @@ public class UserMediaLogDatabaseTests
                 UserId = firstUserId,
                 MediaId = removedMediaId,
                 Status = "watched",
-                LoggedDate = loggedDate,
+                LoggedAt = loggedAt,
             },
             new UserMediaLog
             {
@@ -291,7 +291,7 @@ public class UserMediaLogDatabaseTests
                 UserId = secondUserId,
                 MediaId = removedMediaId,
                 Status = "watching",
-                LoggedDate = loggedDate,
+                LoggedAt = loggedAt,
             },
             new UserMediaLog
             {
@@ -299,7 +299,7 @@ public class UserMediaLogDatabaseTests
                 UserId = firstUserId,
                 MediaId = preservedMediaId,
                 Status = "watched",
-                LoggedDate = loggedDate,
+                LoggedAt = loggedAt,
             });
 
         await db.SaveChangesAsync();
@@ -337,6 +337,6 @@ public class UserMediaLogDatabaseTests
         Assert.Equal(firstUserId, preservedLog.UserId);
         Assert.Equal(preservedMediaId, preservedLog.MediaId);
         Assert.Equal("watched", preservedLog.Status);
-        Assert.Equal(loggedDate, preservedLog.LoggedDate);
+        Assert.Equal(loggedAt, preservedLog.LoggedAt);
     }
 }

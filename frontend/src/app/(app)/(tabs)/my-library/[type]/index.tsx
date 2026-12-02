@@ -3,6 +3,7 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '@clerk/expo';
 
 import { LibraryList } from '@/components/library-list';
+import { LIBRARY_MESSAGES } from '@/constants/logging';
 import { WEB_TAB_BAR_OFFSET } from '@/constants/moviesConstants';
 import { useTheme } from '@/hooks/use-theme';
 import { Spacing } from '@/lib/theme';
@@ -18,8 +19,8 @@ export default function LibraryCategoryScreen() {
     return (
       <View style={styles.message}>
         <Stack.Screen options={{ title: 'My Library' }} />
-        <Text style={{ color: theme.text }}>This list is unavailable.</Text>
-        <Link href="/my-library" style={{ color: theme.text }}>Back to My Library</Link>
+        <Text style={{ color: theme.text }}>{LIBRARY_MESSAGES.unavailableList}</Text>
+        <Link href="/my-library" style={{ color: theme.text }}>Back</Link>
       </View>
     );
   }

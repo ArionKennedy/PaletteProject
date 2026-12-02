@@ -2,7 +2,7 @@
 
 ## My Library
 
-Open a movie, TV show, or book from search and tap **+** beside its title to save it. The icon switches to **−**. Tap it to remove the item from your library.
+Open a movie, TV show, book or game from search and tap **+** beside its title to save it. The icon switches to **−**. Tap it to remove the item from your library.
 
 On the **My Library** tab, swipe the covers in a category and tap one to open its detail page. Tap the category heading to open the full list. Use the refresh icon beside **My Library** to reload the previews. Full lists refresh when reopened and support pagination.
 
@@ -10,14 +10,25 @@ Saved items come from the signed-in user's records in `USER_MEDIA_LOGS`. Each pr
 
 ## API
 
-Use `movie`, `tv`, or `book` for `{type}`. The item ID is the provider's `externalId` returned by search and the library.
+Use `movie`, `tv`, `book` or `game` for `{type}`. The item ID is the provider's `externalId` returned by search and the library.
 
-- `GET /api/me/library/previews` returns up to 12 saved items in each of the `movie`, `tv`, and `book` arrays.
+### Library
+
+- `GET /api/me/library/previews` returns up to 12 saved items in each of the `movie`, `tv`, `book` or `game` arrays.
 - `GET /api/me/library` returns counts by media type.
 - `GET /api/me/library/{type}?page=1` returns `items`, `page`, and `hasMore` with up to 50 items per page. Each item uses the search result shape, including `externalId` and `posterUrl`.
 - `GET /api/me/library/{type}/{externalId}` returns `{ "saved": true }` or `{ "saved": false }`.
 - `GET /api/lookup/{type}/{externalId}?includeLibrary=true` includes the current user’s saved state with the media details.
-- `PUT` and `DELETE` on the same item route add and remove membership and return the resulting state. Repeating either request is safe.
+- On the same item route, `PUT` saves the item and `DELETE` removes it from the library. Both return whether the item is saved. Repeating either request is safe.
+- Library list items include the current user's `review` when one exists.
+
+### Reviews
+
+- `GET /api/me/reviews/{type}/{externalId}` returns the review as `{ "rating": 1-5, "body"?: string }`, or `204 No Content` when none exists.
+- `POST /api/me/reviews/{type}/{externalId}` creates or replaces the review and returns it. `rating` is required (`1`–`5`); `body` is optional.
+- `DELETE /api/me/reviews/{type}/{externalId}` removes the review and returns `200 OK` with an empty body.
+
+- Note: Creating a review requires the media item to be in the user's library; otherwise `POST` returns `404`. An existing review can still be updated after the title is removed from the library.
 
 ## Authentication
 
@@ -27,7 +38,7 @@ Missing authentication returns 401. A missing profile after shared provisioning 
 
 ## Verification
 
-Use the normal local setup with Clerk and the provider credentials. Save an item from search, open it from its library list, then remove it and return to the list.
+Use the normal local setup with Clerk and the provider credentials. Save an item from search, open it from its library list, rate and review it, then remove it and return to the list.
 
 Run from frontend/: npx tsc --noEmit and npx expo lint --no-cache.
 Run from the repository root: node --test tests/frontend/my-library.test.cjs.

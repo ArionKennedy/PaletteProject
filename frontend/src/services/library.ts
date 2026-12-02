@@ -1,33 +1,33 @@
-import { LOGGING_REQUEST_TIMEOUT_MS } from '@/constants/logging';
+import { LIBRARY_MESSAGES, LOGGING_REQUEST_TIMEOUT_MS } from '@/constants/logging';
 import { fetchWithAuth } from '@/services/api';
-import type { LibraryMediaType, LibraryMembership, LibraryPage, LibraryPreviews } from '@/types/library';
+import type { LibraryMediaType, LibraryPage, LibraryPreviews, LibrarySavedStatus } from '@/types/library';
 
 const LIBRARY_PATH = '/api/me/library';
 
 async function requestLibrary<T>(path: string, method: 'GET' | 'PUT' | 'DELETE' = 'GET'): Promise<T> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), LOGGING_REQUEST_TIMEOUT_MS);
+  const failureMessage = method === 'GET'
+    ? LIBRARY_MESSAGES.loadFailed
+    : LIBRARY_MESSAGES.updateFailedRetry;
+  let response: Response;
   try {
-    const response = await fetchWithAuth(path, { method, signal: controller.signal });
-    if (response.status === 401 || response.status === 403) {
-      throw new Error('Your session was not accepted. Sign in again and retry.');
-    }
-    if (!response.ok) {
-      const problem: { detail?: string; message?: string } | null = await response.json().catch(() => null);
-      throw new Error(problem?.detail ?? problem?.message ?? 'Could not update your library. Please try again.');
-    }
-    return await response.json();
+    response = await fetchWithAuth(path, { method, signal: controller.signal });
+    if (response.ok) return await response.json();
   } catch (error) {
+    if (__DEV__) console.warn('Library request failed', error);
     if (controller.signal.aborted) {
-      throw new Error('The request timed out. Try again.');
+      throw new Error(LIBRARY_MESSAGES.timedOut);
     }
-    if (error instanceof TypeError) {
-      throw new Error('Cannot reach the backend. Check your connection and try again.');
-    }
-    throw error;
+    throw new Error(failureMessage);
   } finally {
     clearTimeout(timeout);
   }
+  if (__DEV__) console.warn('Library request returned HTTP', response.status);
+  if (response.status === 401 || response.status === 403) {
+    throw new Error(LIBRARY_MESSAGES.signInRequired);
+  }
+  throw new Error(failureMessage);
 }
 
 export function getLibraryPreviews() {
@@ -42,10 +42,10 @@ function itemPath(type: LibraryMediaType, id: string) {
   return `${LIBRARY_PATH}/${type}/${encodeURIComponent(id)}`;
 }
 
-export function getLibraryMembership(type: LibraryMediaType, id: string) {
-  return requestLibrary<LibraryMembership>(itemPath(type, id));
+export function getLibrarySavedStatus(type: LibraryMediaType, id: string) {
+  return requestLibrary<LibrarySavedStatus>(itemPath(type, id));
 }
 
-export function setLibraryMembership(type: LibraryMediaType, id: string, saved: boolean) {
-  return requestLibrary<LibraryMembership>(itemPath(type, id), saved ? 'PUT' : 'DELETE');
+export function setLibrarySavedStatus(type: LibraryMediaType, id: string, saved: boolean) {
+  return requestLibrary<LibrarySavedStatus>(itemPath(type, id), saved ? 'PUT' : 'DELETE');
 }

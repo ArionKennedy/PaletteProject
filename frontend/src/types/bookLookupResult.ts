@@ -1,9 +1,5 @@
-export type BookLookupResult = {
-  externalId: string;
-  saved?: boolean;
-  title: string;
-  releaseDate: string | null;
-  description: string | null;
-  posterUrl: string | null;
+import type { MediaLookupResult } from '@/types/mediaLookupResult';
+
+export type BookLookupResult = MediaLookupResult & {
   isbn: string | null;
 };

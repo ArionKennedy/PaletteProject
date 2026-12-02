@@ -95,7 +95,7 @@ export function SignInForm() {
 
   async function finalizeSignIn() {
     const { error } = await signIn.finalize({
-      navigate: () => router.replace('/(app)/(tabs)/movies'),
+      navigate: () => router.replace('/(app)/(tabs)/explore'),
     });
     if (error) {
       setPageErrors(clerkRequestToPageErrors(error, 'Could not sign in. Please try again.'));
@@ -236,6 +236,7 @@ export function SignInForm() {
                 <Label htmlFor="email">Email</Label>
                 <Input
                   id="email"
+                  testID='email-input'
                   placeholder="m@example.com"
                   keyboardType="email-address"
                   autoComplete="email"
@@ -268,6 +269,7 @@ export function SignInForm() {
                 <Input
                   ref={passwordInputRef}
                   id="password"
+                  testID='password-input'
                   secureTextEntry
                   returnKeyType="send"
                   onSubmitEditing={onSubmit}

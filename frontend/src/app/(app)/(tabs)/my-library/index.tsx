@@ -9,10 +9,11 @@ import { ChevronRight, RefreshCw } from 'lucide-react-native';
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { PageHeader } from '@/components/page-header';
+import { LIBRARY_MESSAGES } from '@/constants/logging';
 import { MEDIA_TAB_ICONS } from '@/constants/media-tab-icons';
 import { POSTER_ASPECT_RATIO, WEB_TAB_BAR_OFFSET } from '@/constants/moviesConstants';
 import { useTheme } from '@/hooks/use-theme';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/lib/theme';
+import { MaxContentWidth, Spacing } from '@/lib/theme';
 import { getLibraryPreviews } from '@/services/library';
 import { LIBRARY_CATEGORIES, type LibraryPreviews } from '@/types/library';
 import type { MediaSearchResult } from '@/types/mediaSearchResult';
@@ -41,7 +42,7 @@ function LibraryOverview() {
       const result = await getLibraryPreviews();
       if (request === version.current) setPreviews(result);
     } catch (problem) {
-      if (request === version.current) setError(problem instanceof Error ? problem.message : 'Could not load your library.');
+      if (request === version.current) setError(problem instanceof Error ? problem.message : LIBRARY_MESSAGES.loadFailed);
     } finally {
       if (request === version.current) setLoading(false);
     }
@@ -63,8 +64,10 @@ function LibraryOverview() {
   }
 
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]}>
-      <ScrollView contentContainerStyle={styles.content}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={[styles.screen, { backgroundColor: theme.background }]}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}>
         <PageHeader title="My Library" showUserMenu={Platform.OS !== 'web'} titleAction={
           <Pressable
             accessibilityRole="button"
@@ -80,7 +83,7 @@ function LibraryOverview() {
           </Pressable>
         } />
         {error && <Text accessibilityRole="alert" style={[styles.message, { color: theme.textSecondary }]}>{error}</Text>}
-        {loading && !previews && <ActivityIndicator accessibilityLabel="Loading library" color={theme.text} />}
+        {loading && !previews && <ActivityIndicator accessibilityLabel={LIBRARY_MESSAGES.loadingLibrary} color={theme.text} />}
         {LIBRARY_CATEGORIES.map(({ type, label }) => {
           const items = previews?.[type];
           const icon = MEDIA_TAB_ICONS[type];
@@ -99,7 +102,7 @@ function LibraryOverview() {
                 </TouchableOpacity>
               </Link>
               {items?.length === 0 && (
-                <Text style={[styles.message, { color: theme.textSecondary }]}>Nothing saved yet.</Text>
+                <Text style={[styles.message, { color: theme.textSecondary }]}>{LIBRARY_MESSAGES.emptyCategory}</Text>
               )}
               {items && items.length > 0 && (
                 <ScrollView
@@ -153,7 +156,7 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
     alignSelf: 'center',
     paddingTop: Platform.OS === 'web' ? WEB_TAB_BAR_OFFSET + Spacing.three : Spacing.two,
-    paddingBottom: BottomTabInset + Spacing.four,
+    paddingBottom: Spacing.four,
     gap: Spacing.three,
   },
   iconButton: { width: 44, height: 22, alignItems: 'center', justifyContent: 'center' },

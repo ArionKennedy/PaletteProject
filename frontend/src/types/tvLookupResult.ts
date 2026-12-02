@@ -1,10 +1,5 @@
-export type TvLookupResult = {
-  externalId: string;
-  saved?: boolean;
-  mediaType: string;
-  title: string;
-  releaseDate: string | null;   
-  posterUrl: string | null;
-  description: string | null;
+import type { MediaLookupResult } from '@/types/mediaLookupResult';
+
+export type TvLookupResult = MediaLookupResult & {
   numberOfSeasons: number | null;
 };
