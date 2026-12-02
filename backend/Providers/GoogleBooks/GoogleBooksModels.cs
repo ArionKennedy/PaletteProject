@@ -1,4 +1,4 @@
-using System.Reflection.Metadata;
+
 using System.Text.Json.Serialization;
 
 namespace Backend.Providers.GoogleBooks;
@@ -17,8 +17,21 @@ public sealed record GoogleBooksVolumeInfo(
     string? PublishedDate,
     string? Description,
     GoogleBooksImageLinks? ImageLinks,
-    List<GoogleBooksIdentifier>? IndustryIdentifiers
+    List<GoogleBooksIdentifier>? IndustryIdentifiers,
+    List<string>? Authors = null,
+    List<string>? Categories = null,
+    string? Publisher = null,
+    int? PageCount = null,
+    float? AverageRating = null,
+    int? RatingsCount = null
 );
 
-public sealed record GoogleBooksImageLinks(string? Thumbnail, string? SmallThumbnail = null);
-public sealed record GoogleBooksIdentifier(string Type, string Identifier);
+public sealed record GoogleBooksImageLinks(
+    string? Thumbnail,
+    string? SmallThumbnail = null
+);
+
+public sealed record GoogleBooksIdentifier(
+    string Type,
+    string Identifier
+);

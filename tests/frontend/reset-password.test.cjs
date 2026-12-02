@@ -310,7 +310,7 @@ test('reset shows password feedback on blur and reuses an accepted verification 
 
   assert.equal(verificationCalls, 1);
   assert.deepEqual(passwords, ['rejected-test-password', 'replacement-test-password']);
-  assert.deepEqual(app.routes, ['/(app)/(tabs)/movies']);
+  assert.deepEqual(app.routes, ['/(app)/(tabs)/explore']);
   form.blur();
 });
 

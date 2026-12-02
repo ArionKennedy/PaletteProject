@@ -128,7 +128,7 @@ describe('<SignInForm />', () => {
     await fireEvent.press(screen.getByText('Continue'));
 
     await waitFor(() => {
-      expect(router.replace).toHaveBeenCalledWith('/(app)/(tabs)/movies');
+      expect(router.replace).toHaveBeenCalledWith('/(app)/(tabs)/explore');
     });
   });
 

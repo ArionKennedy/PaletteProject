@@ -1,12 +1,12 @@
 import { Redirect } from 'expo-router';
-import { useAuth } from '@clerk/expo'
+import { useAuth } from '@clerk/expo';
 
 export default function IndexRoute() {
   const { isSignedIn } = useAuth();
-  if ( isSignedIn ){
-    return <Redirect href="/(app)/(tabs)/movies" />;
+
+  if (isSignedIn) {
+    return <Redirect href="/(app)/(tabs)/explore" />;
   }
-  else{
-    return <Redirect href="/login" />;
-  }
+
+  return <Redirect href="/login" />;
 }

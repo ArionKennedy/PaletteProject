@@ -1,7 +1,10 @@
+
 using Backend.Features.Health;
 using Backend.Features.Lookup;
 using Backend.Features.Search;
 using Backend.Features.Users;
+using Backend.Features.Recommendations;
+using Backend.Features.Recommendations.Endpoints;
 using Backend.Providers;
 using Backend.Providers.Tmdb;
 using Backend.Providers.GoogleBooks;
@@ -14,20 +17,39 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.AspNetCore.Authorization;
 
+DotNetEnv.Env.NoClobber().TraversePath().Load();
+
 var builder = WebApplication.CreateBuilder(args);
 
-// Configure PostgreSQL database
+// Configure PostgreSQL database.
 builder.Services.AddDbContext<PaletteDbContext>(options =>
-    options.UseNpgsql(
-        builder.Configuration.GetConnectionString("DefaultConnection")));
+{
+    var connectionString =
+        builder.Configuration.GetConnectionString("DefaultConnection");
 
-// Configure OpenAPI
+    if (string.IsNullOrWhiteSpace(connectionString))
+    {
+        connectionString = new Npgsql.NpgsqlConnectionStringBuilder
+        {
+            Host = "localhost",
+            Port = int.Parse(
+                builder.Configuration["POSTGRES_PORT"] ?? "5432"),
+            Database = builder.Configuration["POSTGRES_DB"],
+            Username = builder.Configuration["POSTGRES_USER"],
+            Password = builder.Configuration["POSTGRES_PASSWORD"]
+        }.ConnectionString;
+    }
+
+    options.UseNpgsql(connectionString);
+});
+
+// Configure OpenAPI.
 builder.Services.AddOpenApi();
 
-// Register ProblemDetails and ApiExceptionHandler (required by app.UseExceptionHandler)
+// Register error handling.
 builder.Services.AddApiErrorHandling();
 
-// Register media providers and the search feature
+// Register providers and application services.
 builder.Services.AddMediaProviders();
 builder.Services.AddTmdbProvider(builder.Configuration);
 builder.Services.AddGoogleBooksProvider(builder.Configuration);
@@ -37,7 +59,10 @@ builder.Services.AddLookupFeature();
 builder.Services.AddLoggingFeature();
 builder.Services.AddUserService();
 
+// Register recommendation engine services.
+builder.Services.AddRecommendationFeature();
 
+// Configure CORS.
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("FrontendDev", policy =>
@@ -50,39 +75,46 @@ builder.Services.AddCors(options =>
 
 builder.Services.AddHttpContextAccessor();
 
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+// Configure Clerk JWT authentication.
+builder.Services.AddAuthentication(
+    JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
-        options.Authority = builder.Configuration["Clerk:FrontendAPIURL"] ?? throw new InvalidOperationException("Clerk:FrontendAPIURL is not configured.");
-        options.TokenValidationParameters = new TokenValidationParameters
-        {
-            ValidateAudience = false,
-            ValidateIssuerSigningKey = true,
-            ValidateLifetime = true,
-            ValidateIssuer = true
-        };
+        options.Authority =
+            builder.Configuration["Clerk:FrontendAPIURL"]
+            ?? throw new InvalidOperationException(
+                "Clerk:FrontendAPIURL is not configured.");
+
+        options.TokenValidationParameters =
+            new TokenValidationParameters
+            {
+                ValidateAudience = false,
+                ValidateIssuerSigningKey = true,
+                ValidateLifetime = true,
+                ValidateIssuer = true
+            };
     });
 
-
-// set all endpoints to require authorization unless marked with [AllowAnonymous]
+// Require authentication by default.
 builder.Services.AddAuthorization(options =>
 {
-    options.FallbackPolicy = new AuthorizationPolicyBuilder()
-        .RequireAuthenticatedUser()
-        .Build();
+    options.FallbackPolicy =
+        new AuthorizationPolicyBuilder()
+            .RequireAuthenticatedUser()
+            .Build();
 });
 
 var app = builder.Build();
 
-//adding the api exception handler.
+// Configure error handling.
 app.UseExceptionHandler();
 
 app.UseCors("FrontendDev");
 
-// Development configuration
+// Development configuration.
 if (app.Environment.IsDevelopment())
 {
-    // Automatically apply pending database migrations
+    // Apply pending database migrations.
     using (var scope = app.Services.CreateScope())
     {
         var dbContext = scope.ServiceProvider
@@ -100,14 +132,25 @@ app.UseAuthorization();
 
 app.UseMiddleware<EnsureUserExistsMiddleware>();
 
+// Backend connectivity endpoint.
 app.MapGet("/api/test", () =>
-    Results.Ok(new { message = "Connected to backend!" })
+    Results.Ok(new
+    {
+        message = "Connected to backend!"
+    })
 ).AllowAnonymous();
 
+// Existing application endpoints.
 app.MapLibrary();
 app.MapHealthEndpoints();
 app.MapSearchEndpoints();
 app.MapLookupEndpoints();
+
+// Search interaction endpoints.
+app.MapSearchInteractionEndpoints();
+
+// Personalized movie recommendations.
+app.MapRecommendationEndpoints();
 
 app.Run();
 

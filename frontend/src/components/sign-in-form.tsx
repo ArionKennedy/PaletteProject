@@ -95,7 +95,7 @@ export function SignInForm() {
 
   async function finalizeSignIn() {
     const { error } = await signIn.finalize({
-      navigate: () => router.replace('/(app)/(tabs)/movies'),
+      navigate: () => router.replace('/(app)/(tabs)/explore'),
     });
     if (error) {
       setPageErrors(clerkRequestToPageErrors(error, 'Could not sign in. Please try again.'));
