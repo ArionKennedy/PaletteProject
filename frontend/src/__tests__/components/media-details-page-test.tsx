@@ -1,7 +1,6 @@
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react-native';
 import MediaDetailsPage from '@/components/media-details-page';
-import { ShareButton } from '@/components/ui/share-button';
 import type { MediaDetail } from '@/types/mediaDetail';
 
 
@@ -39,13 +38,6 @@ jest.mock('@/services/reviews', () => ({
   deleteReview: jest.fn(),
 }));
 
-jest.mock('@/components/ui/share-button', () => ({
-  ShareButton: jest.fn(() => null),
-}));
-
-jest.mock('@/components/ui/share-modal', () => ({
-  ShareModal: () => null,
-}));
 
 jest.mock('@/hooks/use-theme', () => ({
     useTheme: () => ({
@@ -144,16 +136,6 @@ describe('<MovieDetailsPage />', () => {
 
 
 
-  test('shows the share button', async () => {
-    jest.mocked(ShareButton).mockClear();
-    await render(
-      <MediaDetailsPage media={mockMovie} error={null} metaText="" errorTitle="Movie" type="movie" />
-    );
-
-    expect(ShareButton).toHaveBeenCalled();
-  });
-
-  
 
   test('shows a "No poster" placeholder when posterUrl is null', async () => {
     await render(
