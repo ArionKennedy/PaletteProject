@@ -32,7 +32,7 @@ describe('<Movie />', () => {
     await render(<Movie movie={baseMovie} />);
 
     expect(screen.getByText('Inception')).toBeTruthy();
-    expect(screen.getByText('movie')).toBeTruthy();
+    expect(screen.getByText('Movie')).toBeTruthy();
     expect(screen.getByText('2010-07-16')).toBeTruthy();
   });
 

@@ -1,15 +1,9 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react-native';
+import { render, screen, waitFor } from '@testing-library/react-native';
 import MediaDetailsPage from '@/components/media-details-page';
 import { ShareButton } from '@/components/ui/share-button';
 import type { MediaDetail } from '@/types/mediaDetail';
 
-import React from 'react';
-import {
-    render,
-    screen,
-    waitFor,
-} from '@testing-library/react-native';
 
 import { movieLookup } from '@/services/lookup';
 import MovieDetailsPage from '@/app/(app)/(tabs)/search/[type]/[id]';
@@ -129,11 +123,15 @@ describe('<MovieDetailsPage />', () => {
 
         await render(<MovieDetailsPage />);
 
+        await waitFor(() => {
+          expect(screen.getByText('No poster')).toBeTruthy();
+    });
+  });
 
   test('shows "No description available." when description is null', async () => {
     await render(
       <MediaDetailsPage
-        media={{ ...mockMedia, description: null }}
+        media={{ ...mockMovie, description: null }}
         error={null}
         metaText=""
         errorTitle="Movie"
@@ -149,7 +147,7 @@ describe('<MovieDetailsPage />', () => {
   test('shows the share button when the item is saved', async () => {
     jest.mocked(ShareButton).mockClear();
     await render(
-      <MediaDetailsPage media={mockMedia} error={null} metaText="" errorTitle="Movie" type="movie" shareable={true} />
+      <MediaDetailsPage media={mockMovie} error={null} metaText="" errorTitle="Movie" type="movie" shareable={true} />
     );
 
     expect(ShareButton).toHaveBeenCalled();
@@ -160,7 +158,7 @@ describe('<MovieDetailsPage />', () => {
   test('hides the share button when the item is not saved', async () => {
     jest.mocked(ShareButton).mockClear();
     await render(
-      <MediaDetailsPage media={mockMedia} error={null} metaText="" errorTitle="Movie" type="movie" shareable={false} />
+      <MediaDetailsPage media={mockMovie} error={null} metaText="" errorTitle="Movie" type="movie" shareable={false} />
     );
 
     expect(ShareButton).not.toHaveBeenCalled();
@@ -171,7 +169,7 @@ describe('<MovieDetailsPage />', () => {
   test('shows a "No poster" placeholder when posterUrl is null', async () => {
     await render(
       <MediaDetailsPage
-        media={{ ...mockMedia, posterUrl: null }}
+        media={{ ...mockMovie, posterUrl: null }}
         error={null}
         metaText=""
         errorTitle="Movie"
@@ -182,6 +180,6 @@ describe('<MovieDetailsPage />', () => {
     await waitFor(() => {
       expect(screen.getByText('No poster')).toBeTruthy();
     });
+
   });
-});
 });
