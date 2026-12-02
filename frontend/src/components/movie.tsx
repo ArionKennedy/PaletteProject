@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { useTheme } from '@/hooks/use-theme';
 import type { MediaSearchResult } from '@/types/mediaSearchResult';
+import { getMediaTypeLabel } from '@/types/mediaLookupResult';
 
 type MovieProps = {
   movie: MediaSearchResult;
@@ -30,7 +31,7 @@ export default function Movie({ movie }: MovieProps) {
       <View style={styles.details}>
         <Text style={[styles.title, { color: theme.text }]}>{movie.title}</Text>
         <Text style={[styles.mediaType, { color: theme.textSecondary }]}>
-          {movie.mediaType}
+          {getMediaTypeLabel(movie.mediaType)}
         </Text>
         <Text style={[styles.releaseDate, { color: theme.textSecondary }]}>
           {movie.releaseDate || 'Release date unknown'}

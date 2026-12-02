@@ -13,7 +13,7 @@ import { LIBRARY_MESSAGES } from '@/constants/logging';
 import { MEDIA_TAB_ICONS } from '@/constants/media-tab-icons';
 import { POSTER_ASPECT_RATIO, WEB_TAB_BAR_OFFSET } from '@/constants/moviesConstants';
 import { useTheme } from '@/hooks/use-theme';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/lib/theme';
+import { MaxContentWidth, Spacing } from '@/lib/theme';
 import { getLibraryPreviews } from '@/services/library';
 import { LIBRARY_CATEGORIES, type LibraryPreviews } from '@/types/library';
 import type { MediaSearchResult } from '@/types/mediaSearchResult';
@@ -64,8 +64,10 @@ function LibraryOverview() {
   }
 
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]}>
-      <ScrollView contentContainerStyle={styles.content}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={[styles.screen, { backgroundColor: theme.background }]}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}>
         <PageHeader title="My Library" showUserMenu={Platform.OS !== 'web'} titleAction={
           <Pressable
             accessibilityRole="button"
@@ -154,7 +156,7 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
     alignSelf: 'center',
     paddingTop: Platform.OS === 'web' ? WEB_TAB_BAR_OFFSET + Spacing.three : Spacing.two,
-    paddingBottom: BottomTabInset + Spacing.four,
+    paddingBottom: Spacing.four,
     gap: Spacing.three,
   },
   iconButton: { width: 44, height: 22, alignItems: 'center', justifyContent: 'center' },

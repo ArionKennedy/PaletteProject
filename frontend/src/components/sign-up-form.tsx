@@ -59,7 +59,7 @@ export function SignUpForm() {
   }
 
   function onUsernameSubmitEditing() {
-    passwordInputRef.current?.focus();  
+    passwordInputRef.current?.focus();
   }
 
   useUpdateEffect(() => {
@@ -86,7 +86,7 @@ export function SignUpForm() {
     if(signUp.status === 'complete'){
       await signUp.finalize({
         navigate: () => {
-          router.replace('/(app)/(tabs)/movies');
+          router.replace('/(app)/(tabs)/explore');
         },
       })
 
@@ -172,7 +172,7 @@ export function SignUpForm() {
                 onChangeText={setUsername}
               />
 
-              {pageErrors?.username && 
+              {pageErrors?.username &&
                 <Alert variant="destructive" icon={AlertCircleIcon}>
                   <AlertTitle>Unable to Sign Up</AlertTitle>
                   <AlertDescription>
@@ -187,7 +187,6 @@ export function SignUpForm() {
                 ref={passwordInputRef}
                 id="password"
                 testID="password-input"
-                secureTextEntry
                 label="Password"
                 value={password}
                 returnKeyType="send"

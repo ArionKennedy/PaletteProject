@@ -25,11 +25,15 @@ For request parameters, response formats, error handling, and examples, see [Sea
 
 ## 3. My Library
 
-My Library exposes authenticated endpoints for category previews, paginated lists, and adding or removing saved media. Detail requests can include the signed-in user's saved state with `?includeLibrary=true`.
+My Library exposes authenticated endpoints for category previews, paginated lists, and adding or removing saved media. Detail requests can include the signed-in user's saved state with `?includeLibrary=true`. Library list items also includse the current user's review for a saved media when one exists.
 
 See the [My Library API contract](logging-and-archiving.md#api).
 
-## 4. Authentication
+## 4. Reviews & Ratings
+
+Authenticated rating and review endpoints are part of the My Library flow. See the [Reviews & Ratings API contract](logging-and-archiving.md#reviews).
+
+## 5. Authentication
 
 Clerk manages authentication for Palette and is the source of truth for user identity and profile data.
 

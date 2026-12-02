@@ -1,4 +1,5 @@
 import { Stack } from 'expo-router';
+import { Platform } from 'react-native';
 import { useTheme } from '@/hooks/use-theme';
 
 export default function MediaStackLayout() {
@@ -8,6 +9,7 @@ export default function MediaStackLayout() {
   return (
     <Stack
         screenOptions={{
+            headerShown: Platform.OS !== 'web',
             headerStyle: {backgroundColor: theme.background},
             headerTintColor: theme.text,
             headerShadowVisible: false,
