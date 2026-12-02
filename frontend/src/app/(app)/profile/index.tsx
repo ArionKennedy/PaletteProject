@@ -7,6 +7,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { Spacing } from '@/lib/theme';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { ShareButton } from '@/components/ui/share-button';
+import { ShareModal } from '@/components/ui/share-modal';
 import ShareableStats, { type ShareableStatsRef } from '@/components/ui/shareable-stats';
 import { getLibraryCounts } from '@/services/library';
 import type { LibraryCounts } from '@/types/library';
@@ -15,6 +16,7 @@ export default function ProfilePage() {
   const { user } = useUser();
   const theme = useTheme();
   const [counts, setCounts] = useState<LibraryCounts | null>(null);
+  const [sharing, setSharing] = useState(false);
   const shareableRef = useRef<ShareableStatsRef>(null);
 
   const loadCounts = useCallback(async () => {
@@ -33,7 +35,7 @@ export default function ProfilePage() {
     : null;
 
   const handleShare = async () => {
-    await shareableRef.current?.share();
+    setSharing(true);
   };
 
   return (
@@ -78,14 +80,18 @@ export default function ProfilePage() {
       </View>
 
       {counts && user?.username && (
-        <View style={styles.offscreen}>
+        <ShareModal
+          visible={sharing}
+          shareableRef={shareableRef}
+          onDismiss={() => setSharing(false)}
+        >
           <ShareableStats
             ref={shareableRef}
             username={user.username}
             counts={counts}
             movieHours={movieHours}
           />
-        </View>
+        </ShareModal>
       )}
     </>
   );
@@ -158,10 +164,5 @@ const styles = StyleSheet.create({
   cardCount: {
     fontSize: 24,
     fontWeight: '700',
-  },
-  offscreen: {
-    position: 'absolute',
-    top: -9999,
-    left: -9999,
   },
 });

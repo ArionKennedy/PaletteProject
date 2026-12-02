@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Link, Stack, type Href } from 'expo-router';
@@ -6,6 +6,7 @@ import { Link, Stack, type Href } from 'expo-router';
 import { LibraryAction } from '@/components/library-action';
 import { ShareButton } from '@/components/ui/share-button';
 import { ShareModal } from '@/components/ui/share-modal';
+import ShareableMedia, { type ShareableMediaRef } from '@/components/ui/shareable-media';
 
 import { POSTER_ASPECT_RATIO, POSTER_WIDTH, WEB_TAB_BAR_OFFSET } from '@/constants/moviesConstants';
 import { useTheme } from '@/hooks/use-theme';
@@ -29,6 +30,7 @@ export default function MediaDetailsPage({ metaText, errorTitle, media, shareabl
   const [libraryError, setLibraryError] = useState<string | null>(null);
   const [isSaved, setIsSaved] = useState(shareable ?? false);
   const [sharing, setSharing] = useState(false);
+  const shareableRef = useRef<ShareableMediaRef>(null);
 
   useEffect(() => {
     if (shareable !== undefined) setIsSaved(shareable);
@@ -102,10 +104,11 @@ export default function MediaDetailsPage({ metaText, errorTitle, media, shareabl
 
     <ShareModal
       visible={sharing}
-      title={media.title}
-      posterUrl={media.posterUrl}
+      shareableRef={shareableRef}
       onDismiss={() => setSharing(false)}
-    />
+    >
+      <ShareableMedia ref={shareableRef} title={media.title} posterUrl={media.posterUrl} />
+    </ShareModal>
     </>
   );
 }

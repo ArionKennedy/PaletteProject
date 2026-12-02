@@ -1,17 +1,15 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
-import ShareableMedia, { type ShareableMediaRef } from './shareable-media';
+import type { ReactNode, RefObject } from 'react';
 
 type ShareModalProps = {
   visible: boolean;
-  title: string;
-  posterUrl?: string | null;
+  shareableRef: RefObject<{ share: () => Promise<void> } | null>;
   onDismiss: () => void;
+  children: ReactNode;
 };
 
-export function ShareModal({ visible, title, posterUrl, onDismiss }: ShareModalProps) {
-  const shareableRef = useRef<ShareableMediaRef>(null);
-
+export function ShareModal({ visible, shareableRef, onDismiss, children }: ShareModalProps) {
   useEffect(() => {
     if (!visible) return;
     const t = setTimeout(async () => {
@@ -25,10 +23,10 @@ export function ShareModal({ visible, title, posterUrl, onDismiss }: ShareModalP
   }, [visible]);
 
   return (
-    <Modal visible={visible} transparent animationType="fade">
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onDismiss}>
       <Pressable style={styles.backdrop} onPress={onDismiss}>
         <View style={styles.cardWrapper}>
-          <ShareableMedia ref={shareableRef} title={title} posterUrl={posterUrl} />
+          {children}
         </View>
       </Pressable>
     </Modal>
