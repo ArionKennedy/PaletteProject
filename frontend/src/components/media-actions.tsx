@@ -5,7 +5,7 @@ import { ActionButton } from '@/components/action-button';
 import { LibraryAction } from '@/components/library-action';
 import { ShareButton } from '@/components/ui/share-button';
 import { useTheme } from '@/hooks/use-theme';
-import { Spacing } from '@/lib/theme';
+import { MediaActionHeight, Spacing } from '@/lib/theme';
 import type { LibraryMediaType } from '@/types/library';
 
 type MediaActionsProps = {
@@ -45,6 +45,7 @@ export function MediaActions({
           <ActionButton
             label="Add Review"
             variant="outline"
+            height={MediaActionHeight}
             backgroundColor={theme.control}
             hoverBackgroundColor={theme.controlHover}
             onPress={onOpenEditor}
