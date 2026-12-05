@@ -9,6 +9,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useTheme } from '@/hooks/use-theme';
+import { MediaActionHeight } from '@/lib/theme';
 import { getLibrarySavedStatus, setLibrarySavedStatus } from '@/services/library';
 import type { LibraryMediaType } from '@/types/library';
 import {
@@ -104,10 +105,11 @@ export function LibraryAction({
       }}
       disabled={saving}>
       <SelectTrigger
-        className="focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0"
+        className="py-0 focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0"
         onHoverIn={() => setHovered(true)}
         onHoverOut={() => setHovered(false)}
         style={{
+          height: MediaActionHeight,
           borderWidth: 1,
           borderColor: theme.border,
           backgroundColor: hovered ? theme.controlHover : theme.control,

@@ -12,6 +12,7 @@ type ActionButtonProps = {
   onPress: () => void;
   onPressIn?: () => void;
   disabled?: boolean;
+  height?: number;
   backgroundColor?: string;
   hoverBackgroundColor?: string;
 };
@@ -22,6 +23,7 @@ export function ActionButton({
   onPress,
   onPressIn,
   disabled = false,
+  height,
   backgroundColor = 'rgba(0, 0, 0, 0.25)',
   hoverBackgroundColor = 'rgba(0, 0, 0, 0.4)',
 }: ActionButtonProps) {
@@ -50,8 +52,8 @@ export function ActionButton({
         disabled ? styles.disabled : isPressed && styles.pressed,
       ]}>
       {variant === 'outline' ? (
-        <View style={[styles.outline, { borderColor: outlineBorderColor }]}>
-          <View style={[styles.content, { backgroundColor: outlineBackgroundColor }]}>
+        <View style={[styles.outline, { borderColor: outlineBorderColor, height }]}>
+          <View style={[styles.content, styles.outlineContent, { backgroundColor: outlineBackgroundColor }]}>
             <Text style={[styles.text, { color: textColor }]}>{label}</Text>
           </View>
         </View>
@@ -59,6 +61,7 @@ export function ActionButton({
         <View
           style={[
             styles.content,
+            { height },
             variant === 'filled'
               ? {
                   borderWidth: 1,
@@ -98,6 +101,9 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
     elevation: 2,
+  },
+  outlineContent: {
+    flexGrow: 1,
   },
   text: {
     fontSize: 14,

@@ -54,6 +54,7 @@ export const Spacing = {
 
 
 export const MaxContentWidth = 800;
+export const MediaActionHeight = 44;
  
 export const THEME = {
   light: {
