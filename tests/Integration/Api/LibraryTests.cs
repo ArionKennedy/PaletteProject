@@ -262,7 +262,7 @@ public sealed class LibraryTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task CoverPreviewsAreLimitedWithoutTruncatingTheFullList()
+    public async Task LibrarySortsAcrossPagesAndKeepsPreviewsRecentlySaved()
     {
         using var viewer = await NewUserClient();
         using var scope = factory.Services.CreateScope();
@@ -270,17 +270,24 @@ public sealed class LibraryTests : IAsyncLifetime
         var userId = await db.Users.Where(user => user.ClerkId == viewer.UserId)
             .Select(user => user.UserId).SingleAsync();
         var newest = new DateTime(2026, 11, 19, 0, 0, 0, DateTimeKind.Utc);
-        for (var i = 0; i < 13; i++)
+        const int itemCount = 52;
+        var books = new List<(Guid MediaId, string ExternalId, string Title)>();
+        for (var i = 0; i < itemCount; i++)
         {
             var mediaId = Guid.NewGuid();
             mediaIds.Add(mediaId);
+            var rank = (i * 23) % itemCount;
+            var prefix = rank % 2 == 0 ? "Book" : "book";
+            var title = $"{prefix} {Math.Min(rank, 49):D2}";
+            var externalId = $"preview-book-{mediaId}";
+            books.Add((mediaId, externalId, title));
             db.Media.Add(new Media
             {
                 MediaId = mediaId,
-                Title = $"Preview book {i}",
+                Title = title,
                 MediaType = MediaType.Book,
                 PosterUrl = CoverUrl,
-                Book = new Book { GoogleBooksId = $"preview-book-{mediaId}" }
+                Book = new Book { GoogleBooksId = externalId }
             });
             db.UserMediaLogs.Add(new UserMediaLog
             {
@@ -291,16 +298,44 @@ public sealed class LibraryTests : IAsyncLifetime
         }
         await db.SaveChangesAsync();
 
-        var previews = await viewer.Client.GetFromJsonAsync<LibraryPreviews>("/api/me/library/previews");
-        var list = await viewer.Client.GetFromJsonAsync<LibraryPage>("/api/me/library/book");
+        var orders = new[]
+        {
+            (Query: "", Books: books.ToArray()),
+            (Query: "&sort=recently-saved", Books: books.ToArray()),
+            (Query: "&sort=oldest-saved", Books: books.AsEnumerable().Reverse().ToArray()),
+            (Query: "&sort=title-asc", Books: books.OrderBy(book => book.Title, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(book => book.MediaId).ToArray()),
+        };
+        foreach (var order in orders)
+        {
+            var first = await viewer.Client.GetFromJsonAsync<LibraryPage>($"/api/me/library/book?page=1{order.Query}");
+            var second = await viewer.Client.GetFromJsonAsync<LibraryPage>($"/api/me/library/book?page=2{order.Query}");
 
-        Assert.Equal(13, list!.Items.Count);
+            Assert.Equal(1, first!.Page);
+            Assert.True(first.HasMore);
+            Assert.Equal(2, second!.Page);
+            Assert.False(second.HasMore);
+            var expected = order.Books.Select(book => (book.ExternalId, book.Title)).ToArray();
+            Assert.Equal(expected[..50], first.Items.Select(item => (item.ExternalId, item.Title)).ToArray());
+            Assert.Equal(expected[50..], second.Items.Select(item => (item.ExternalId, item.Title)).ToArray());
+        }
+
+        var previews = await viewer.Client.GetFromJsonAsync<LibraryPreviews>("/api/me/library/previews");
         Assert.Equal(12, previews!.Book.Count);
-        Assert.Equal(list.Items.Take(12).Select(item => (item.ExternalId, item.Title, item.PosterUrl)).ToArray(),
-            previews.Book.Select(item => (item.ExternalId, item.Title, item.PosterUrl)).ToArray());
-        Assert.Equal("Preview book 0", previews.Book[0].Title);
+        Assert.Equal(books.Take(12).Select(book => (book.ExternalId, book.Title)).ToArray(),
+            previews.Book.Select(item => (item.ExternalId, item.Title)).ToArray());
+        Assert.All(previews.Book, book => Assert.Equal(CoverUrl, book.PosterUrl));
         Assert.Empty(previews.Movie);
         Assert.Empty(previews.Tv);
+    }
+
+    [Fact]
+    public async Task UnknownLibrarySortReturnsBadRequest()
+    {
+        using var viewer = await NewUserClient();
+        using var response = await viewer.Client.GetAsync("/api/me/library/book?sort=unknown");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]

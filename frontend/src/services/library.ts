@@ -1,6 +1,6 @@
 import { LIBRARY_MESSAGES, LOGGING_REQUEST_TIMEOUT_MS } from '@/constants/logging';
 import { fetchWithAuth } from '@/services/api';
-import type { LibraryMediaType, LibraryPage, LibraryPreviews, LibrarySavedStatus } from '@/types/library';
+import type { LibraryMediaType, LibraryPage, LibraryPreviews, LibrarySavedStatus, LibrarySort } from '@/types/library';
 
 const LIBRARY_PATH = '/api/me/library';
 
@@ -34,8 +34,10 @@ export function getLibraryPreviews() {
   return requestLibrary<LibraryPreviews>(`${LIBRARY_PATH}/previews`);
 }
 
-export function getLibraryPage(type: LibraryMediaType, page = 1) {
-  return requestLibrary<LibraryPage>(`${LIBRARY_PATH}/${type}?page=${page}`);
+export function getLibraryPage(type: LibraryMediaType, page = 1, sort?: LibrarySort) {
+  const query = new URLSearchParams({ page: String(page) });
+  if (sort) query.set('sort', sort);
+  return requestLibrary<LibraryPage>(`${LIBRARY_PATH}/${type}?${query}`);
 }
 
 function itemPath(type: LibraryMediaType, id: string) {

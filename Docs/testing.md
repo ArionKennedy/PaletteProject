@@ -89,7 +89,7 @@ These tests do not require a real TMDB account, token or Google Books API key.
 
 ### My Library Integration Tests
 
-`LibraryTests` exercises the real authenticated endpoints using `PostgresFixture` and stub media providers. It covers adding and removing all four media types, concurrent and repeated saves, account isolation, saved state in lookup responses, the 12-item preview limit, and backfilling missing covers.
+`LibraryTests` exercises the real authenticated endpoints using `PostgresFixture` and stub media providers. It covers adding and removing all four media types, concurrent and repeated saves, account isolation, saved state in lookup responses, all three list sort orders across page boundaries, invalid sort values, the 12-item recently saved previews, and backfilling missing covers.
 
 ### Application Startup Tests
 
@@ -215,7 +215,7 @@ node --test 'tests/frontend/**/*.test.cjs'
 
 | Suite | Tested behaviour |
 | --- | --- |
-| `tests/frontend/my-library.test.cjs` | Poster navigation and fallback, the manual refresh animation trigger, immediate Add/Remove feedback and rollback, authenticated requests, and timeouts |
+| `tests/frontend/my-library.test.cjs` | Poster navigation and fallback, list sort selection and pagination, the manual refresh animation trigger, immediate Add/Remove feedback and rollback, authenticated requests, and timeouts |
 | `tests/frontend/reset-password.test.cjs` | Resuming a valid attempt after going back, retrying a rejected password after code verification, recovering from resend failures or missing attempts, countdown after initial send and resend, and clearing errors after five seconds or on navigation |
 
 The suites use Node’s test runner and mock UI, navigation, and external dependencies. The password reset suite uses a simulated clock to check the countdown and error timeout.
@@ -333,13 +333,14 @@ Exclusion rules should be kept consistent between local and CI reports and docum
 
 ### Latest Test Results
 
-Last verified locally: December 1, 2026.
+The December 5, 2026 local run recorded 973 passing tests with no failures or skips in the backend TRX. The ReportGenerator summary below is from the same run.
 
-- **Full backend suite: 572 passed with no failures or skips.**
-- **Line coverage: 99.7% — 1189 of 1192 lines.**
-- **Branch coverage: 96.6% — 201 of 208 branches.**
+- **Line coverage** of 79.4% (3,459 of 4,354 lines).
+- **Branch coverage** of 70.9% (713 of 1,005 branches).
 
-![Backend coverage report](evidence/backend-test-coverage-12-01.png)
+![December 5 backend coverage report](evidence/backend-test-coverage-12-05.png)
+
+The [December 1 coverage report](evidence/backend-test-coverage-12-01.png) is available for reference.
 
 ### Continuous Integration
 

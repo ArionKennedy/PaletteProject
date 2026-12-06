@@ -16,9 +16,9 @@ public static class LibraryEndpoints
         library.MapGet("/previews", (PaletteDbContext db, UserService users, LibraryService service, CancellationToken ct) =>
             ForCurrentUser(db, users, async id => Results.Ok(await service.GetPreviews(id, ct)), ct));
 
-        library.MapGet("/{type}", (string type, int? page, PaletteDbContext db, UserService users,
+        library.MapGet("/{type}", (string type, int? page, string? sort, PaletteDbContext db, UserService users,
             LibraryService service, CancellationToken ct) =>
-            ForCurrentUser(db, users, async id => Results.Ok(await service.GetPage(id, type, page ?? 1, ct)), ct));
+            ForCurrentUser(db, users, async id => Results.Ok(await service.GetPage(id, type, page ?? 1, sort, ct)), ct));
 
         library.MapGet("/{type}/{externalId}", (string type, string externalId, PaletteDbContext db,
             UserService users, LibraryService service, CancellationToken ct) =>

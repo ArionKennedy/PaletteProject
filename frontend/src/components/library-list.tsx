@@ -4,17 +4,19 @@ import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, Vie
 
 import { MediaLogCard } from '@/components/media-log-card';
 import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { LIBRARY_MESSAGES } from '@/constants/logging';
 import { WEB_TAB_BAR_OFFSET } from '@/constants/moviesConstants';
 import { useTheme } from '@/hooks/use-theme';
 import { MaxContentWidth, Spacing } from '@/lib/theme';
 import { getLibraryPage } from '@/services/library';
-import type { LibraryMediaType, LibraryPage } from '@/types/library';
+import { LIBRARY_SORT_OPTIONS, type LibraryMediaType, type LibraryPage } from '@/types/library';
 import type { MediaReview } from '@/types/review';
 
 export function LibraryList({ type, title }: { type: LibraryMediaType; title: string }) {
   const theme = useTheme();
   const router = useRouter();
+  const [sort, setSort] = useState<(typeof LIBRARY_SORT_OPTIONS)[number]>(LIBRARY_SORT_OPTIONS[0]);
   const [result, setResult] = useState<LibraryPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -25,7 +27,7 @@ export function LibraryList({ type, title }: { type: LibraryMediaType; title: st
     setLoading(true);
     setError(null);
     try {
-      const data = await getLibraryPage(type, page);
+      const data = await getLibraryPage(type, page, sort.value);
       if (request === version.current) {
         setResult(previous => page === 1 || !previous ? data : {
           ...data,
@@ -38,12 +40,23 @@ export function LibraryList({ type, title }: { type: LibraryMediaType; title: st
     } finally {
       if (request === version.current) setLoading(false);
     }
-  }, [type]);
+  }, [sort.value, type]);
 
   useFocusEffect(useCallback(() => {
     void load();
     return () => { version.current += 1; };
   }, [load]));
+
+  function changeSort(selection: { value: string } | undefined) {
+    const nextSort = LIBRARY_SORT_OPTIONS.find(option => option.value === selection?.value);
+    if (!nextSort || nextSort === sort) return;
+
+    version.current += 1;
+    setResult(null);
+    setLoading(true);
+    setError(null);
+    setSort(nextSort);
+  }
 
   const updateReview = useCallback((externalId: string, review: MediaReview | null) => {
     setResult(previous => previous && {
@@ -79,6 +92,23 @@ export function LibraryList({ type, title }: { type: LibraryMediaType; title: st
                 <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>{title}</Text>
               </View>
             )}
+            <Select value={sort} onValueChange={changeSort}>
+              <SelectTrigger
+                accessibilityLabel="Sort by"
+                style={{ borderColor: theme.border, backgroundColor: theme.control }}>
+                <SelectValue placeholder="Sort by" style={{ color: theme.text }} />
+              </SelectTrigger>
+              <SelectContent style={{ borderColor: theme.border, backgroundColor: theme.control }}>
+                {LIBRARY_SORT_OPTIONS.map(option => (
+                  <SelectItem
+                    key={option.value}
+                    {...option}
+                    className="data-[highlighted]:bg-[#2E3135] hover:bg-[#2E3135] focus:bg-[#2E3135] active:bg-[#2E3135]"
+                    textStyle={{ color: theme.text }}
+                  />
+                ))}
+              </SelectContent>
+            </Select>
             {error && <Text accessibilityRole="alert" style={{ color: theme.textSecondary }}>{error}</Text>}
           </View>
         }
