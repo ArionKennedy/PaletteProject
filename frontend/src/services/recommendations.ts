@@ -4,6 +4,7 @@ import { fetchWithAuth } from '@/services/api';
 import type { RecommendedMovie } from '@/types/recommendedMovie';
 import type { RecommendedTv } from '@/types/recommendedTv';
 import type { RecommendedBook } from '@/types/recommendedBook';
+import type { RecommendedVideoGame } from '@/types/recommendedVideoGame';
 import type { MediaSearchResult } from '@/types/mediaSearchResult';
 
 const TMDB_IMAGE_BASE_URL = 'https://image.tmdb.org/t/p/w500';
@@ -82,6 +83,23 @@ export function getBookRecommendations(
             title: book.title,
             releaseDate: book.publishedDate,
             posterUrl: book.posterUrl,
+        })
+    );
+}
+
+export function getVideoGameRecommendations(
+    limit = 20
+): Promise<MediaSearchResult[]> {
+    return getRecommendations<RecommendedVideoGame>(
+        'games',
+        limit,
+        'Failed to load game recommendations',
+        game => ({
+            externalId: String(game.igdbVideoGameId),
+            mediaType: 'game',
+            title: game.title,
+            releaseDate: game.releaseDate,
+            posterUrl: game.coverImageUrl,
         })
     );
 }

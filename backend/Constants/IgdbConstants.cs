@@ -7,6 +7,7 @@ public static class IgdbConstants
     public const string CONFIG_SECTION = "Igdb";
 
     public const string SEARCH_PATH = "games";
+    public const string GENRES_PATH = "genres";
 
     public const string CLIENT_ID_HEADER = "Client-ID";
     public const string BEARER_SCHEME = "Bearer";

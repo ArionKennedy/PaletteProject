@@ -69,6 +69,24 @@ public sealed class ReviewStatisticsService
             cancellationToken);
     }
 
+    public Task<IReadOnlyDictionary<int, (int Count, long RatingSum)>>
+        GetVideoGameStatisticsAsync(
+            int[] igdbIds,
+            CancellationToken cancellationToken = default)
+    {
+        return GetProviderStatisticsAsync(
+            from review in _dbContext.Reviews
+            join game in _dbContext.Games
+                on review.MediaId equals game.MediaId
+            where igdbIds.Contains(game.IgdbGameId)
+            select new ProviderRating<int>
+            {
+                Id = game.IgdbGameId,
+                Rating = review.Rating
+            },
+            cancellationToken);
+    }
+
     private static async Task<
         IReadOnlyDictionary<TId, (int Count, long RatingSum)>>
         GetProviderStatisticsAsync<TId>(

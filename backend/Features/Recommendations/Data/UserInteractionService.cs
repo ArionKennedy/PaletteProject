@@ -122,6 +122,27 @@ public sealed class UserInteractionService
             .ToArray();
     }
 
+    public async Task<IReadOnlyList<(int VideoGameId, DateTimeOffset OccurredAt)>>
+        GetRecentVideoGameSelectionsAsync(
+            Guid userId,
+            CancellationToken cancellationToken = default)
+    {
+        var selections = await GetRecentSelectionsAsync(
+            userId,
+            "game",
+            cancellationToken);
+
+        return selections
+            .Select(item => (
+                VideoGameId: int.TryParse(item.ExternalId, out var id)
+                    ? id
+                    : 0,
+                item.OccurredAt))
+            .Where(item => item.VideoGameId > 0)
+            .DistinctBy(item => item.VideoGameId)
+            .ToArray();
+    }
+
     // Retrieves the most recent distinct selections
     // for a specific media type.
     private async Task<IReadOnlyList<(

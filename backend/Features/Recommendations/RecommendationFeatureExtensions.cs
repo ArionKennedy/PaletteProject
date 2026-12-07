@@ -21,11 +21,13 @@ public static class RecommendationFeatureExtensions
         // Provider-specific candidate discovery.
         services.AddScoped<TmdbCandidateDiscoveryService>();
         services.AddScoped<BookCandidateDiscoveryService>();
+        services.AddScoped<IgdbCandidateDiscoveryService>();
 
         // Recommendation orchestrators.
         services.AddScoped<RecommendationOrchestrator>();
         services.AddScoped<TvRecommendationOrchestrator>();
         services.AddScoped<BookRecommendationOrchestrator>();
+        services.AddScoped<VideoGameRecommendationOrchestrator>();
 
         return services;
     }
