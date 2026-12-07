@@ -121,6 +121,7 @@ Important project documentation:
 - [Sprint 0](Docs/sprint0.md)
 - [Sprint 1](Docs/sprint1.md)
 - [Sprint 2](Docs/sprint2.md)
+- [Sprint 3](Docs/sprint3.md)
 - [System Architecture](Docs/architecture.md)
 - [Database Design](Docs/database.md)
 - [API Documentation](Docs/api.md)
