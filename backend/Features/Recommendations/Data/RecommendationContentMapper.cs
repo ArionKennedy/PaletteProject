@@ -1,6 +1,7 @@
 
 using Backend.Providers.GoogleBooks;
 using Backend.Providers.Tmdb;
+using Backend.Providers.Igdb;
 using Palette.Api.MachineLearning.ContentBased;
 
 namespace Backend.Features.Recommendations.Data;
@@ -99,6 +100,25 @@ public static class RecommendationContentMapper
             PageCount: info.PageCount is > 0
                 ? info.PageCount
                 : stored?.PageCount);
+    }
+
+    public static MediaFeatures Game(
+        Guid id,
+        IgdbGame details,
+        MediaFeatures? stored = null)
+    {
+        var genres = Names(details.Genres?.Select(genre => genre.Name));
+
+        return new MediaFeatures(
+            id,
+            "game",
+            Genres: genres.Length > 0
+                ? genres
+                : stored?.Genres ?? [],
+            Authors: stored?.Authors ?? [],
+            Directors: stored?.Directors ?? [],
+            Studios: stored?.Studios ?? [],
+            Publishers: stored?.Publishers ?? []);
     }
 
     // Normalizes hierarchical Google Books categories.

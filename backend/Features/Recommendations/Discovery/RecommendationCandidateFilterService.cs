@@ -1,5 +1,6 @@
 using Backend.Providers.GoogleBooks;
 using Backend.Providers.Tmdb;
+using Backend.Providers.Igdb;
 using Microsoft.EntityFrameworkCore;
 using Palette.Api.Data;
 
@@ -99,6 +100,30 @@ public sealed class RecommendationCandidateFilterService
                 .Select(book => book.GoogleBooksId!),
             cancellationToken,
             StringComparer.Ordinal);
+    }
+
+    public Task<IReadOnlyList<IgdbVideoGameSummary>>
+        FilterVideoGamesAsync(
+            Guid userId,
+            IEnumerable<IgdbVideoGameSummary> candidates,
+            CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(candidates);
+
+        var knownMediaIds = GetKnownMediaIds(userId);
+
+        return FilterAsync(
+            candidates
+                .Where(game => game.Id > 0)
+                .DistinctBy(game => game.Id),
+            game => game.Id,
+            ids => _dbContext.Games
+                .AsNoTracking()
+                .Where(game =>
+                    ids.Contains(game.IgdbGameId) &&
+                    knownMediaIds.Contains(game.MediaId))
+                .Select(game => game.IgdbGameId),
+            cancellationToken);
     }
 
     public Task<IReadOnlyList<TmdbMovieSummary>>

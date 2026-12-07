@@ -25,7 +25,7 @@ For request parameters, response formats, error handling, and examples, see [Sea
 
 ## 3. My Library
 
-My Library exposes authenticated endpoints for category previews, paginated lists, and adding or removing saved media. Detail requests can include the signed-in user's saved state with `?includeLibrary=true`. Library list items also includse the current user's review for a saved media when one exists.
+My Library exposes authenticated endpoints for category previews, sortable paginated lists, and adding or removing saved media. Detail requests can include the signed-in user's saved state with `?includeLibrary=true`. Library list items include the current user's review when one exists.
 
 See the [My Library API contract](logging-and-archiving.md#api).
 
@@ -51,3 +51,7 @@ const username = sessionClaims?.username;
 The backend reads these claims through `UserService`. Middleware uses these claims to create a new user record from the claims when an authenticated Clerk user has no record yet.
 
 By default all backend endpoints require authentication, rejecting requests if not authorized. You can mark public endpoints with `[AllowAnonymous]` or `.AllowAnonymous()` to not require authenticaiton.
+
+## 6. Recommendations
+
+`GET /api/recommendations/movies`, `GET /api/recommendations/tv`, and `GET /api/recommendations/books` return a JSON array of recommendations for the signed-in user. All three routes require a Clerk bearer token and accept an optional `limit` from 1 to 50, defaulting to 20. An out-of-range limit returns `400 Bad Request`.

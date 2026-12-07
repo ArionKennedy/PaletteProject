@@ -1,6 +1,6 @@
 # COMP4350 Project - Palette
 
-Palette is a media tracking and discovery platform that allows users to track, review, organize, and discover movies, books, games, music, and other forms of entertainment.
+Palette is a media tracking and discovery app for movies, TV shows, books, and games.
 
 The platform is designed around different ways people engage with media. Some users enjoy reviewing and sharing their opinions, some are looking for recommendations, and others want to maintain a personal archive of what they have experienced.
 
@@ -25,7 +25,7 @@ You do not need the source code, terminal commands, Expo Go, an Expo account, or
 - Browse My Library by Media type and open saved titles from the preview rows or full lists.
 - Rate saved titles from 1–5 stars, add an optional written review, and edit or remove it later.
 
-Recommendations, social features, and analytics are still planned.
+See the [Sprint 3 milestone](Docs/sprint3.md) for changes in the repository and the status of final build verification.
 
 ### App Updates
 
@@ -37,7 +37,7 @@ For developer build and publishing instructions, see [Android APK and OTA Update
 
 ## Core Features
 
-Palette is designed around six core features. The current source includes authentication, media search and discovery, My Library, and reviews.
+The features below describe the current source.
 
 - **[Authentication](https://github.com/ArionKennedy/PaletteProject/issues/25)**
   - User account creation, sign-in, and sign-out using Clerk
@@ -51,18 +51,15 @@ Palette is designed around six core features. The current source includes authen
 - **[Logging & Archiving](https://github.com/ArionKennedy/PaletteProject/issues/27)**
   - Add or remove movies, TV shows, books, and games from their detail pages
   - Browse saved media in My Library by category, swipe through cover previews, and open details from a cover
+  - Sort full category lists by Recently Saved, Oldest Saved, or Title A–Z
   - Rate saved titles from 1–5 stars and add an optional written review
   - See [My Library documentation](Docs/logging-and-archiving.md) and [Reviews & Ratings](Docs/logging-and-archiving.md#reviews) for the API and verification steps
 
-- **[Recommendations](https://github.com/ArionKennedy/PaletteProject/issues/28)** *(Planned)*
-  - Recommend what users may want to watch, read, play, or listen to next
-  - Use user activity, community data, and relationships between media to support recommendations
-  - Support specialized recommendations such as canonical or release-order viewing
+- **[Recommendations](https://github.com/ArionKennedy/PaletteProject/issues/28)**
+  - Browse personalized movie, TV show, and book recommendations in Explore
 
-- **[Sharing & Social Features](https://github.com/ArionKennedy/PaletteProject/issues/29)** *(Planned)*
-  - Share ratings and reviews with other users
-  - Participate in discussions
-  - Share media activity, opinions, and recommendations with other users
+- **[Sharing](https://github.com/ArionKennedy/PaletteProject/issues/29)**
+  - Share saved titles, including a review when available
 
 - **[Analytics & Visualizations](https://github.com/ArionKennedy/PaletteProject/issues/30)** *(Planned)*
   - View statistics about personal media consumption
@@ -98,7 +95,7 @@ For the database schema, ER diagram, relationships, and data storage strategy, s
 - Clerk for user authentication and session management
 - TMDB API for movie and TV show search and lookup
 - Google Books API for book search and lookup
-- Additional external media APIs planned for future media types
+- IGDB API for video game search and lookup
 
 ### Hosting
 
@@ -147,8 +144,9 @@ The status below describes the source in this checkout. The Android tester secti
 
 **Implemented:**
 - User authentication using Clerk
-- Movie, TV show, and book search and detail lookup
-- Personal media lists by type in My Library
+- Movie, TV show, book, and game search and detail lookup
+- Sortable media lists, ratings, and reviews in My Library
+- Movie, TV show, and book recommendations and sharing for saved media
 - PostgreSQL database structure and EF Core migrations
 - Frontend and backend integration
 - Unified development startup command
@@ -156,8 +154,9 @@ The status below describes the source in this checkout. The Android tester secti
 - GitHub Actions CI for both test suites on pull requests and pushes to `develop` and `master`
 
 **Current Limitations:**
-- Search, lookup, My Library, and reviews currently support movies, TV shows, books, and games.
-- Custom collections, recommendations, social features, and analytics remain planned.
+- The app currently has no dedicated user profile screen.
+- Each user has one personal library organized by media type. Users cannot create custom collections or playlists.
+- Game recommendations and in-app discussions remain planned.
 - External distribution currently uses an Android APK connected to the deployed backend.
 
 Development progress is tracked through the [Sprint Board](https://github.com/users/ArionKennedy/projects/4).

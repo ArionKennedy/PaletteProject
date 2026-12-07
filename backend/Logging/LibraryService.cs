@@ -50,13 +50,14 @@ public sealed class LibraryService(PaletteDbContext db, LookupService lookup)
             counts.GetValueOrDefault(MediaType.TVShow), counts.GetValueOrDefault(MediaType.Book), counts.GetValueOrDefault(MediaType.Game));
     }
 
-    public async Task<LibraryPage> GetPage(Guid userId, string type, int page, CancellationToken cancellationToken)
+    public async Task<LibraryPage> GetPage(
+        Guid userId, string type, int page, string? sort, CancellationToken cancellationToken)
     {
         if (page is < 1 or > 10000)
             throw new InvalidRequestException(
                 "Page must be between 1 and 10000.");
 
-        var items = await GetLogItems(userId, type, (page - 1) * PageSize, PageSize + 1, cancellationToken);
+        var items = await GetLogItems(userId, type, sort, (page - 1) * PageSize, PageSize + 1, cancellationToken);
         return new LibraryPage(items.Take(PageSize).ToList(), page, items.Count > PageSize);
     }
 
@@ -72,17 +73,28 @@ public sealed class LibraryService(PaletteDbContext db, LookupService lookup)
     }
 
     private async Task<List<MediaLookupResult>> GetLogItems(
-        Guid userId, string type, int offset, int limit, CancellationToken cancellationToken)
+        Guid userId, string type, string? sort, int offset, int limit, CancellationToken cancellationToken)
     {
-        var items = await (
+        var savedItems =
             from media in MediaForType(type)
             join log in LatestLogs(userId) on media.MediaId equals log.MediaId
-            orderby log.Date descending, media.MediaId
-            select new LibraryLogData(
-                media.MediaId, media.ExternalId, media.Title, media.ReleaseDate, media.Description,
-                media.PosterUrl, log.Date))
+            select new { Media = media, log.Date };
+
+        var orderedItems = sort switch
+        {
+            null or "recently-saved" => savedItems.OrderByDescending(item => item.Date),
+            "oldest-saved" => savedItems.OrderBy(item => item.Date),
+            "title-asc" => savedItems.OrderBy(item => item.Media.Title.ToLower()),
+            _ => throw new InvalidRequestException("Choose recently-saved, oldest-saved or title-asc.")
+        };
+
+        var items = await orderedItems
+            .ThenBy(item => item.Media.MediaId)
             .Skip(offset)
             .Take(limit)
+            .Select(item => new LibraryLogData(
+                item.Media.MediaId, item.Media.ExternalId, item.Media.Title, item.Media.ReleaseDate,
+                item.Media.Description, item.Media.PosterUrl, item.Date))
             .ToListAsync(cancellationToken);
 
         var mediaIds = items.Select(item => item.MediaId).ToArray();

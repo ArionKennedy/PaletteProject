@@ -1,77 +1,89 @@
-**Implementation Status:** All entities shown in the ER diagram have been implemented, and their corresponding tables have been created in PostgreSQL using EF Core migrations. However, not all entities are currently used by the application's features. Some tables are included to support functionality planned for future sprints.
+# Database Design
+
+The diagram uses the PostgreSQL table and column names from the [EF Core model snapshot](../backend/Migrations/PaletteDbContextModelSnapshot.cs). See the [migration guide](db_migration.md) for how to apply the schema. `COLLECTIONS` and `COLLECTION_ITEMS` exist in the schema for future use. My Library uses `USER_MEDIA_LOGS`.
 
 ## ER Diagram
 
 ```mermaid
 erDiagram
     USERS {
-        uuid user_id PK
-        string clerk_id UK
-        string username
-        string email UK
-        datetime date_joined
+        uuid UserId PK
+        text ClerkId UK
+        text Username
+        text Email UK
+        timestamptz DateJoined
     }
 
     MEDIA {
-        uuid media_id PK
-        string title
-        date release_date
-        string description
-        string poster_url
-        string media_type
+        uuid MediaId PK
+        text Title
+        date ReleaseDate "nullable"
+        text Description "nullable"
+        text PosterUrl "nullable"
+        text MediaType
     }
 
     MOVIES {
-        uuid media_id PK,FK
-        int tmdb_movie_id UK
-        int runtime_minutes
+        uuid MediaId PK,FK
+        integer TmdbMovieId UK
+        integer RuntimeMinutes "nullable"
+        text[] Genres "nullable"
     }
 
     TV_SHOWS {
-        uuid media_id PK,FK
-        int tmdb_tv_id UK
-        int number_of_seasons
+        uuid MediaId PK,FK
+        integer TmdbTvId UK
+        integer NumberOfSeasons "nullable"
     }
 
     BOOKS {
-        uuid media_id PK,FK
-        string google_books_id UK
-        string isbn
+        uuid MediaId PK,FK
+        text GoogleBooksId UK
+        text ISBN "nullable"
     }
 
     GAMES {
-        uuid media_id PK,FK
-        int igdb_game_id UK
+        uuid MediaId PK,FK
+        integer IgdbGameId UK
     }
 
     USER_MEDIA_LOGS {
-        uuid log_id PK
-        uuid user_id FK
-        uuid media_id FK
-        string status
-        date logged_date
+        uuid LogId PK
+        uuid UserId FK
+        uuid MediaId FK
+        text Status "nullable"
+        timestamptz LoggedAt
     }
 
     REVIEWS {
-        uuid review_id PK
-        uuid user_id FK
-        uuid media_id FK
-        int rating
-        string body
-        datetime created_at
+        uuid ReviewId PK
+        uuid UserId FK
+        uuid MediaId FK
+        integer Rating
+        text Body "nullable"
+        timestamptz CreatedAt
+    }
+
+    SEARCH_INTERACTIONS {
+        uuid SearchInteractionId PK
+        uuid UserId FK
+        text ExternalId
+        text MediaType
+        text Type
+        timestamptz OccurredAt
     }
 
     COLLECTIONS {
-        uuid collection_id PK
-        uuid user_id FK
-        string name
-        datetime created_at
+        uuid CollectionId PK
+        uuid UserId FK
+        text Name
+        timestamptz CreatedAt
     }
 
     COLLECTION_ITEMS {
-        uuid collection_id PK,FK
-        uuid media_id PK,FK
-        datetime added_at
+        uuid CollectionId PK,FK
+        uuid MediaId PK,FK
+        timestamptz AddedAt
     }
 
     MEDIA ||--o| MOVIES : is_a
@@ -84,6 +96,7 @@ erDiagram
 
     USERS ||--o{ REVIEWS : writes
     MEDIA ||--o{ REVIEWS : receives
+    USERS ||--o{ SEARCH_INTERACTIONS : generates
 
     USERS ||--o{ COLLECTIONS : owns
     COLLECTIONS ||--o{ COLLECTION_ITEMS : contains
@@ -114,9 +127,7 @@ The ER diagram uses Crow's Foot Notation to represent cardinality and optionalit
 - **Supertype:** `MEDIA`
 - **Subtypes:** `MOVIES`, `TV_SHOWS`, `BOOKS`, `GAMES`
 - **Relationship Type:** IS-A (Specialization/Generalization)
-- **Disjointness Constraint:** Disjoint — A media record can belong to at most one subtype.
-- **Completeness Constraint:** Total — Every media record must belong to at least one subtype.
-- Therefore, every media record belongs to exactly one subtype, and each subtype record corresponds to exactly one media record.
+- The application persists a media record with its matching subtype. Each subtype has a primary key that also references `MEDIA.MediaId`. These constraints enforce at most one row in each subtype table per media record. The database has no cross-table constraint requiring exactly one subtype.
 
 **2. Users and Media Logs — One-to-Many (1:N)**
 
@@ -124,6 +135,7 @@ The ER diagram uses Crow's Foot Notation to represent cardinality and optionalit
 - **Media → Media Logs:** Zero or many logs (Optional).
 - **Each Media Log → User:** Exactly one user (Mandatory).
 - **Each Media Log → Media:** Exactly one media record (Mandatory).
+- `LoggedAt` is a PostgreSQL `timestamp with time zone` (`timestamptz`). My Library uses it to sort saves made on the same day. The [migration](../backend/Migrations/20261201165717_UpdateUserLoggedDateToTimeStamp.cs) converts older `LoggedDate` values to midnight UTC on the stored date.
 
 **3. Users and Reviews — One-to-Many (1:N)**
 
@@ -131,6 +143,7 @@ The ER diagram uses Crow's Foot Notation to represent cardinality and optionalit
 - **Media → Reviews:** Zero or many reviews (Optional).
 - **Each Review → User:** Exactly one user (Mandatory).
 - **Each Review → Media:** Exactly one media record (Mandatory).
+- A [unique index](../backend/Migrations/20261201202051_UniqueReviewPerUserAndMedia.cs) on `(UserId, MediaId)` allows one review per user and media item.
 
 **4. Users and Collections — One-to-Many (1:N)**
 
@@ -141,17 +154,22 @@ The ER diagram uses Crow's Foot Notation to represent cardinality and optionalit
 
 - **Collection → Media:** Zero or many media records (Optional).
 - **Media → Collections:** Zero or many collections (Optional).
-- Implemented through `COLLECTION_ITEMS`.
+- Implemented in the schema through `COLLECTION_ITEMS`, which uses `(CollectionId, MediaId)` as a composite primary key. The app currently has no custom collection feature.
 - Each collection item references exactly one collection and one media record (Mandatory).
+
+**6. Users and Search Interactions — One-to-Many (1:N)**
+
+- Each interaction references one user. The provider item is recorded by `MediaType` and `ExternalId`, so the item can be tracked before it is saved to My Library.
+- A non-unique index on `(UserId, MediaType, ExternalId, Type)` supports finding a user's interactions for a provider item. Recommendations use this data as an input.
 
 ### Notes
 
 - Mermaid ER diagrams cannot directly express Total and Disjoint specialization constraints. These constraints must be enforced separately in the database or application logic.
 - Junction tables are used to represent many-to-many relationships.
-- Media records are identified internally by `media_id` and externally by provider-specific identifiers.
+- Media records are identified internally by `MediaId` and externally by provider-specific identifiers. EF Core stores the `MEDIA.MediaType` enum as text.
 - External identifiers are unique within their respective media type and provider.
 - The database stores media records only when needed for user interactions, rather than maintaining a complete catalogue of external media.
-- People, studios, and genres are not stored in separate tables at this stage. These attributes can be retrieved from external APIs for searching, filtering, and displaying media details.
+- People, studios, and genres have no dedicated tables. The movie subtype has an optional `Genres` array. Provider APIs supply metadata for search and detail displays.
 - Additional tables may be introduced in future sprints if new features require persistent relationships or more complex local queries.
 
 ---
@@ -180,7 +198,8 @@ PostgreSQL stores Palette-specific data, including:
 - Media records referenced by user activity
 - Media logs and tracking statuses
 - User ratings and reviews
-- Collections and collection items
+- Search interactions used by recommendations
+- Schema tables reserved for future custom collections
 
 This design avoids storing an entire external media catalogue while keeping user-generated data persistent.
 
@@ -190,7 +209,7 @@ This design avoids storing an entire external media catalogue while keeping user
 - When a user interacts with a media item through an action that requires persistence, the backend checks whether that media item already exists locally.
 - If the media item does not exist, the backend creates records in `MEDIA` and the corresponding subtype table.
 - If it already exists, the existing record is reused.
-- User-generated data references the internal `media_id`.
+- Logs and reviews reference the internal `MediaId`. Search interactions use provider item identifiers.
 - Detailed or updated metadata can be retrieved from external APIs when needed.
 
 This approach prevents duplicate media records and reduces unnecessary storage and synchronization.
@@ -271,7 +290,6 @@ The following example illustrates how Palette uses TMDB to retrieve movie inform
 
 ### Future Considerations
 
-- Recommendation features will be addressed in a later sprint.
 - Additional database tables may be introduced if recommendation algorithms or advanced filtering require locally stored metadata.
 - External media information may be cached when necessary to improve performance and reduce repeated API requests.
 - External API usage, attribution, caching, and data retention must follow the respective providers' terms.

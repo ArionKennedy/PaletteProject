@@ -29,6 +29,13 @@ public static class RecommendationEndpoints
             (orchestrator, userId, limit, token) =>
                 orchestrator.RecommendBooksAsync(userId, limit, token));
 
+        MapRecommendation<VideoGameRecommendationOrchestrator, RecommendedVideoGame>(
+            app,
+            "/api/recommendations/games",
+            (orchestrator, userId, limit, token) =>
+                orchestrator.RecommendVideoGamesAsync(
+                    userId, limit, token));
+
         return app;
     }
 

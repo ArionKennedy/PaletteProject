@@ -25,6 +25,7 @@ function loadModule(file, modules = {}, globals = {}) {
 
 const loggingConstants = loadModule('constants/logging.ts');
 const { LIBRARY_MESSAGES } = loggingConstants;
+const libraryTypes = loadModule('types/library.ts');
 
 function createRenderer(modules = {}) {
   const slots = [];
@@ -83,6 +84,10 @@ function createRenderer(modules = {}) {
     '@/lib/theme': { Spacing: { two: 8, three: 16, four: 24 }, BottomTabInset: 0 },
     '@/constants/logging': loggingConstants,
     '@/constants/moviesConstants': { POSTER_ASPECT_RATIO: 2 / 3 },
+    '@/components/ui/select': Object.fromEntries(
+      ['Select', 'SelectContent', 'SelectItem', 'SelectTrigger', 'SelectValue'].map(name => [name, name]),
+    ),
+    '@/types/library': libraryTypes,
     ...modules,
   };
 
@@ -152,6 +157,58 @@ test('Library categories reload on refocus without refetching on unrelated rende
   const [list] = findNodes(tree, node => node.type === 'FlatList');
   assert.equal(list.props.data[0].externalId, '456');
   assert.equal(findNodes(list.props.ListHeaderComponent, node => node.props.accessibilityLabel?.includes('Refresh')).length, 0);
+});
+
+test('switching library sort restarts pagination and ignores pages still loading in the previous order', async () => {
+  const calls = [];
+  let finishOldPage;
+  const renderer = createRenderer({
+    '@/components/media-log-card': {},
+    '@/components/ui/button': { Button: 'Button' },
+    '@/services/library': {
+      async getLibraryPage(type, page, sort) {
+        calls.push([type, page, sort]);
+        if (sort === 'recently-saved' && page === 2) {
+          return new Promise(resolve => { finishOldPage = resolve; });
+        }
+        return { items: [{ externalId: `${sort}-${page}` }], page, hasMore: page === 1 };
+      },
+    },
+  });
+  const { LibraryList } = renderer.load('components/library-list.tsx');
+  const subject = () => LibraryList({ type: 'book', title: 'Books' });
+  const renderList = async () => findNodes(await renderer.render(subject), node => node.type === 'FlatList')[0];
+  const select = list => findNodes(list.props.ListHeaderComponent, node => node.type === 'Select')[0];
+
+  const initial = await renderList();
+  assert.equal(select(initial).props.value.label, 'Recently Saved');
+  const options = findNodes(select(initial), node => node.type === 'SelectItem').map(node => node.props);
+  assert.deepEqual(options.map(option => option.label), ['Recently Saved', 'Oldest Saved', 'Title A–Z']);
+
+  initial.props.ListFooterComponent.props.onPress();
+  select(initial).props.onValueChange(options[1]);
+  await renderList();
+  finishOldPage({ items: [{ externalId: 'stale' }], page: 2, hasMore: false });
+  await new Promise(resolve => setImmediate(resolve));
+  const oldest = await renderList();
+  assert.deepEqual(Array.from(oldest.props.data, item => item.externalId), ['oldest-saved-1']);
+  oldest.props.ListFooterComponent.props.onPress();
+  const loaded = await renderList();
+  assert.deepEqual(Array.from(loaded.props.data, item => item.externalId), ['oldest-saved-1', 'oldest-saved-2']);
+
+  select(loaded).props.onValueChange(options[2]);
+  const alphabetical = await renderList();
+  assert.deepEqual(Array.from(alphabetical.props.data, item => item.externalId), ['title-asc-1']);
+  renderer.refocus();
+  await renderList();
+  assert.deepEqual(calls, [
+    ['book', 1, 'recently-saved'],
+    ['book', 2, 'recently-saved'],
+    ['book', 1, 'oldest-saved'],
+    ['book', 2, 'oldest-saved'],
+    ['book', 1, 'title-asc'],
+    ['book', 1, 'title-asc'],
+  ]);
 });
 
 test('home renders inset category links and separate horizontal cover links, and spins only on manual refresh', async () => {
@@ -328,7 +385,7 @@ function loadLibraryService({ token = 'clerk-session-token', respond } = {}) {
   });
   const service = {};
   vm.runInNewContext(transpile('library.ts'), {
-    exports: service, AbortController, setTimeout, clearTimeout, __DEV__: false,
+    exports: service, AbortController, URLSearchParams, setTimeout, clearTimeout, __DEV__: false,
     require(name) {
       if (name === '@/services/api') return api;
       assert.equal(name, '@/constants/logging');
@@ -347,6 +404,9 @@ test('library list sends the Clerk bearer token and only the requested category 
   assert.equal(options.method, 'GET');
   assert.equal(options.body, undefined);
   assert.equal(options.headers.get('Authorization'), 'Bearer clerk-session-token');
+
+  await service.getLibraryPage('book', 2, 'title-asc');
+  assert.equal(service.request().url, 'https://api.palette.test/api/me/library/book?page=2&sort=title-asc');
 });
 
 test('an expired session produces a sign-in error', async () => {
