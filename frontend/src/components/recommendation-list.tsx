@@ -22,6 +22,7 @@ import {
     getMovieRecommendations,
     getTvRecommendations,
     getBookRecommendations,
+    getVideoGameRecommendations,
 } from '@/services/recommendations';
 
 import type { MediaSearchResult } from '@/types/mediaSearchResult';
@@ -46,6 +47,11 @@ const RECOMMENDATION_FILTERS = {
         label: 'Books',
         description: 'books',
         load: getBookRecommendations,
+    },
+    game: {
+        label: 'Video Games',
+        description: 'video games',
+        load: getVideoGameRecommendations,
     },
 };
 

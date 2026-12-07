@@ -106,7 +106,12 @@ public class IgdbClientTests
             path = request.RequestUri!.AbsolutePath;
             body = await request.Content!.ReadAsStringAsync(ct);
             return JsonResponse(HttpStatusCode.OK, """
-            [{ "id": 1942, "name": "The Witcher 3", "summary": "An RPG." }]
+            [{
+              "id": 1942,
+              "name": "The Witcher 3",
+              "summary": "An RPG.",
+              "genres": [{ "id": 12, "name": "Role-playing (RPG)" }]
+            }]
             """);
         });
 
@@ -114,12 +119,69 @@ public class IgdbClientTests
 
         Assert.Equal("/v4/games", path);
         Assert.Equal(
-            "fields name,first_release_date,summary,cover.image_id; where id = 1942;",
+            "fields name,first_release_date,summary,cover.image_id,genres.name; where id = 1942;",
             body);
 
         Assert.NotNull(game);
         Assert.Equal(1942, game.Id);
         Assert.Equal("An RPG.", game.Summary);
+        Assert.Equal("Role-playing (RPG)", Assert.Single(game.Genres!).Name);
+    }
+
+    [Fact]
+    public async Task GetGenresReadsGenreIdsAndNamesFromGenresEndpoint()
+    {
+        string? path = null;
+        string? body = null;
+
+        using var http = CreateHttpClient(async (request, ct) =>
+        {
+            path = request.RequestUri!.AbsolutePath;
+            body = await request.Content!.ReadAsStringAsync(ct);
+            return JsonResponse(HttpStatusCode.OK, """
+            [{ "id": 12, "name": "Role-playing (RPG)" }]
+            """);
+        });
+
+        var genre = Assert.Single(
+            await new IgdbClient(http).GetGenresAsync(CancellationToken.None));
+
+        Assert.Equal("/v4/genres", path);
+        Assert.Equal("fields id,name; limit 100;", body);
+        Assert.Equal(12, genre.Id);
+        Assert.Equal("Role-playing (RPG)", genre.Name);
+    }
+
+    [Fact]
+    public async Task DiscoverUsesGenreIdsAndParsesRecommendationMetadata()
+    {
+        string? body = null;
+
+        using var http = CreateHttpClient(async (request, ct) =>
+        {
+            body = await request.Content!.ReadAsStringAsync(ct);
+            return JsonResponse(HttpStatusCode.OK, """
+            [{
+              "id": 1942,
+              "name": "The Witcher 3",
+              "first_release_date": 1431993600,
+              "cover": { "image_id": "co1wyy" },
+              "genres": [{ "id": 12, "name": "Role-playing (RPG)" }],
+              "rating": 95.0,
+              "rating_count": 120
+            }]
+            """);
+        });
+
+        var game = Assert.Single(await new IgdbClient(http).DiscoverAsync(
+            [12, 31, 12], 30, CancellationToken.None));
+
+        Assert.Equal(
+            "fields name,summary,first_release_date,cover.image_id,genres.name,rating,rating_count; where genres = (12,31); sort rating desc; limit 30;",
+            body);
+        Assert.Equal(95d, game.Rating);
+        Assert.Equal(120, game.RatingCount);
+        Assert.Equal("Role-playing (RPG)", Assert.Single(game.Genres!).Name);
     }
 
     [Fact]

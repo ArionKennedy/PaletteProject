@@ -1,5 +1,6 @@
 using Palette.Api.MachineLearning.ContentBased;
 using Palette.Api.MachineLearning.ImplicitFeedback;
+using Backend.Providers.Igdb;
 
 namespace Backend.Features.Recommendations.Data;
 
@@ -74,6 +75,28 @@ public sealed class RecommendationProfileService
                     ? null
                     : RecommendationContentMapper.Book(
                         RecommendationCandidateId.Book(id),
+                        details);
+            },
+            cancellationToken);
+    }
+
+    public Task<UserPreferenceProfile> BuildVideoGameProfileAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        return BuildProfileAsync(
+            userId,
+            "game",
+            _interactions.GetRecentVideoGameSelectionsAsync,
+            async (id, token) =>
+            {
+                var details = await _metadata.TryGetGameDetailsAsync(
+                    id, token);
+
+                return details is null
+                    ? null
+                    : RecommendationContentMapper.Game(
+                        RecommendationCandidateId.Game(id),
                         details);
             },
             cancellationToken);

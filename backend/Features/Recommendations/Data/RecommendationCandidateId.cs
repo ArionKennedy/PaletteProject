@@ -15,6 +15,9 @@ public static class RecommendationCandidateId
     public static Guid Book(string id) =>
         Create($"googlebooks:book:{id}");
 
+    public static Guid Game(int id) =>
+        Create($"igdb:game:{id}");
+
     private static Guid Create(string identifier)
     {
         var bytes = SHA256.HashData(

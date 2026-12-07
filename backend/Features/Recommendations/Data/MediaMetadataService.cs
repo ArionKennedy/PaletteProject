@@ -3,6 +3,7 @@ using Backend.Constants;
 using Backend.Providers;
 using Backend.Providers.GoogleBooks;
 using Backend.Providers.Tmdb;
+using Backend.Providers.Igdb;
 using Backend.Shared.Errors;
 using Microsoft.EntityFrameworkCore;
 using Palette.Api.Data;
@@ -16,6 +17,7 @@ public sealed class MediaMetadataService
     private readonly PaletteDbContext _dbContext;
     private readonly TmdbClient _tmdb;
     private readonly GoogleBooksClient _books;
+    private readonly IgdbClient? _igdb;
 
     private readonly Dictionary<int, TmdbRecommendationMovie?>
         _movieDetails = new();
@@ -26,6 +28,9 @@ public sealed class MediaMetadataService
     private readonly Dictionary<string, GoogleBooksVolume?>
         _bookDetails = new(StringComparer.Ordinal);
 
+    private readonly Dictionary<int, IgdbGame?>
+        _gameDetails = new();
+
     private bool _tmdbRateLimited;
 
     private const int MaxSavedLookups = 10;
@@ -33,13 +38,15 @@ public sealed class MediaMetadataService
     public MediaMetadataService(
         PaletteDbContext dbContext,
         TmdbClient tmdb,
-        GoogleBooksClient books)
+        GoogleBooksClient books,
+        IgdbClient? igdb = null)
     {
         ArgumentNullException.ThrowIfNull(dbContext);
 
         _dbContext = dbContext;
         _tmdb = tmdb;
         _books = books;
+        _igdb = igdb;
     }
 
     public Task<TmdbRecommendationMovie?> GetMovieDetailsAsync(
@@ -86,6 +93,44 @@ public sealed class MediaMetadataService
             tvId,
             () => GetTvDetailsAsync(tvId, token),
             token);
+    }
+
+    public Task<IgdbGame?> GetGameDetailsAsync(
+        int gameId,
+        CancellationToken token)
+    {
+        if (_igdb is null)
+            return Task.FromResult<IgdbGame?>(null);
+
+        return GetCachedDetailsAsync(
+            _gameDetails,
+            gameId,
+            IgdbConstants.PROVIDER_NAME,
+            () => _igdb.LookupAsync(gameId, token),
+            token);
+    }
+
+    public async Task<IgdbGame?> TryGetGameDetailsAsync(
+        int gameId,
+        CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+
+        if (_gameDetails.TryGetValue(gameId, out var cachedDetails))
+            return cachedDetails;
+
+        if (_igdb is null)
+            return null;
+
+        try
+        {
+            return await GetGameDetailsAsync(gameId, token);
+        }
+        catch (ProviderUnavailableException)
+        {
+            token.ThrowIfCancellationRequested();
+            return null;
+        }
     }
 
     public async Task<GoogleBooksVolume?> GetBookDetailsAsync(
@@ -264,7 +309,8 @@ public sealed class MediaMetadataService
     {
         return media.Movie is { TmdbMovieId: > 0 } ||
             media.TvShow is { TmdbTvId: > 0 } ||
-            !string.IsNullOrWhiteSpace(media.Book?.GoogleBooksId);
+            !string.IsNullOrWhiteSpace(media.Book?.GoogleBooksId) ||
+            media.Game is { IgdbGameId: > 0 };
     }
 
     private async Task<MediaFeatures> EnrichFeaturesAsync(
@@ -321,6 +367,17 @@ public sealed class MediaMetadataService
             {
                 Authors = RecommendationContentMapper.Names(authors)
             };
+        }
+
+        if (media.Game is { IgdbGameId: > 0 } game)
+        {
+            var details = await TryGetGameDetailsAsync(
+                game.IgdbGameId, token);
+
+            return details is null
+                ? feature
+                : RecommendationContentMapper.Game(
+                    id, details, feature);
         }
 
         return feature;
