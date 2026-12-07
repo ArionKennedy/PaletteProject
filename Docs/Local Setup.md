@@ -7,7 +7,7 @@ This guide explains how to set up and run Palette locally, including the Expo fr
 Install the following tools before starting:
 
 - **Git** — for cloning the repository
-- **Node.js and npm** — for the Expo frontend and development scripts
+- **Node.js 24 and npm** — for the Expo frontend and development scripts. CI uses Node.js 24.21.0.
 - **.NET SDK 10** — for the ASP.NET Core backend
 - **Docker Desktop** (or Docker Engine with Compose) — for containerized services
 - **Expo Go** (optional) — for testing on a physical mobile device
@@ -353,9 +353,10 @@ From the repository root:
 
 ```bash
 dotnet test tests/Palette.Tests.csproj
+dotnet test tests/MachineLearningTests/MachineLearningTests.csproj
 ```
 
-GitHub Actions runs the same backend test project with coverage collection enabled.
+GitHub Actions runs the backend and machine learning test projects in separate jobs with coverage collection enabled.
 
 ### Frontend Tests and Checks
 
@@ -364,9 +365,10 @@ Use Node.js 24 and run the following from the repository root:
 ```bash
 npm ci --prefix frontend
 node --test 'tests/frontend/**/*.test.cjs'
+(cd frontend && npx jest --ci --watchAll=false)
 ```
 
-The frontend CI job runs the My Library and password reset tests. These suites use test doubles for network requests and Clerk.
+The frontend CI job runs both the Node regression tests and the React Native Jest suite. The tests use test doubles for services such as the backend and Clerk.
 
 For static type checking and linting, run the following from the `frontend` directory:
 
