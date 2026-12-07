@@ -10,11 +10,8 @@ Palette uses a client-server architecture with a React Native frontend, an ASP.N
 flowchart LR
     A[React Native / Expo App]
 
-    subgraph Docker["Dockerized Services"]
-        B[ASP.NET Backend / API]
-        C[(PostgreSQL Database)]
-        D[(Redis Cache)]
-    end
+    B[ASP.NET Core API on Render]
+    C[(PostgreSQL on Supabase)]
 
     E[Clerk Authentication]
     F[External Media APIs]
@@ -24,7 +21,6 @@ flowchart LR
 
     A -->|HTTP / API| B
     B -->|Read / Write| C
-    B -->|Cache| D
     A -->|Authentication| E
     B -->|Token Validation| E
     B -->|Media Requests| F
@@ -38,7 +34,7 @@ flowchart LR
 ### Frontend
 
 - React Native with Expo for cross-platform development.
-- Provides media search, detail screens, and My Library. The library reuses category list and detail components across media types.
+- Provides media search, detail screens, recommendations in Explore, and My Library with ratings, reviews, and sortable category lists.
 - Communicates with the backend through HTTP APIs.
 
 ### Backend
@@ -47,6 +43,7 @@ flowchart LR
 - Handles business logic, database operations, and communication
   with external services.
 - Uses Entity Framework Core for database access.
+- Builds personalized movie, TV show, and book recommendations using the signed-in user's activity and provider metadata.
 
 ### Database
 

@@ -211,6 +211,7 @@ Use Node.js 24 and run the following from the repository root:
 ```bash
 npm ci --prefix frontend
 node --test 'tests/frontend/**/*.test.cjs'
+(cd frontend && npx jest --ci --watchAll=false)
 ```
 
 | Suite | Tested behaviour |
@@ -218,7 +219,7 @@ node --test 'tests/frontend/**/*.test.cjs'
 | `tests/frontend/my-library.test.cjs` | Poster navigation and fallback, list sort selection and pagination, the manual refresh animation trigger, immediate Add/Remove feedback and rollback, authenticated requests, and timeouts |
 | `tests/frontend/reset-password.test.cjs` | Resuming a valid attempt after going back, retrying a rejected password after code verification, recovering from resend failures or missing attempts, countdown after initial send and resend, and clearing errors after five seconds or on navigation |
 
-The suites use Node’s test runner and mock UI, navigation, and external dependencies. The password reset suite uses a simulated clock to check the countdown and error timeout.
+The Node suites mock UI, navigation, and external dependencies. The password reset suite uses a simulated clock to check the countdown and error timeout. Jest runs the React Native tests under `frontend/src/__tests__/`.
 
 ### Run Only Unit Tests
 
@@ -344,16 +345,7 @@ The [December 1 coverage report](evidence/backend-test-coverage-12-01.png) is av
 
 ### Continuous Integration
 
-The workflow at `.github/workflows/ci.yml` runs on pull requests, pushes to `develop` or `master`, and manual dispatch. It runs **Frontend Tests** and **Backend Tests** as separate jobs. The frontend job installs dependencies from the frontend lockfile and runs all matching tests under `tests/frontend/`. The backend job collects and publishes backend coverage.
-
-The coverage-enabled workflow update is pending verification through a pull request. After it runs successfully, milestone documentation should link to:
-
-- The actual workflow execution.
-- The test result and coverage artifacts.
-- The coverage summary.
-- The tested commit.
-
-A green test execution alone is not a coverage report.
+The [CI workflow](../.github/workflows/ci.yml) runs on pull requests, pushes to `develop` or `master`, and manual dispatch. **Frontend Tests** runs the Node and Jest suites. **Backend Tests** and **Machine Learning Tests** run their respective .NET test projects and collect test and coverage artifacts. The December 5 numbers above are from a local backend run. The final milestone should link the CI run for the submitted commit and its artifacts.
 
 If a regression test fails, investigate whether the implementation regressed, the test is unreliable, or the intended contract changed. Fix the cause and rerun the affected tests and full suite before considering the change ready.
 
@@ -363,7 +355,6 @@ If a regression test fails, investigate whether the implementation regressed, th
 - **Device coverage:** Frontend tests use mocked components and services. Visual layout, touch gestures, live sign-in, and password reset email delivery still need device checks.
 - **Real external services:** Simulated TMDB responses verify application behaviour but do not prove that live TMDB credentials or deployed connectivity are correct.
 - **Acceptance criteria:** User-story acceptance criteria still need an explicit mapping to automated tests or recorded manual checks.
-- **CI evidence:** The updated coverage collection and artifact publication must be verified after the pull request is created.
 - **Deployed workflows:** Local automated tests do not replace representative checks of the deployed application.
 - **Clerk JWT validation:** The controlled authentication scheme tests authorization and provisioning, but does not establish production bearer-token validation. Offline signed-token tests for invalid signatures, issuer, and expiration remain a possible follow-up; live Clerk calls are outside this suite.
 - **Custom migrations:** Future migrations containing hand-written data transformations should receive dedicated upgrade/data-preservation tests even though migration classes are excluded from the application coverage metric.
